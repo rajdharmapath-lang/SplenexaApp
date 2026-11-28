@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
@@ -62,17 +63,30 @@ function getImageUri(html) {
 
 function formatDateTime(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Not set' : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+  return `${datePart} · ${timePart}`;
 }
 
 function formatDuration(minutes) {
   const totalMinutes = Number(minutes);
-  if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return 'No time limit';
+  if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return 'Not set';
   const hours = Math.floor(totalMinutes / 60);
   const remainingMinutes = totalMinutes % 60;
-  if (!hours) return `${remainingMinutes} min`;
-  if (!remainingMinutes) return `${hours} hr${hours === 1 ? '' : 's'}`;
-  return `${hours} hr ${remainingMinutes} min`;
+  const hourLabel = `${hours} hour${hours === 1 ? '' : 's'}`;
+  const minuteLabel = `${remainingMinutes} minute${remainingMinutes === 1 ? '' : 's'}`;
+  if (!hours) return minuteLabel;
+  if (!remainingMinutes) return hourLabel;
+  return `${hourLabel} ${minuteLabel}`;
 }
 
 export function toQuestion(question) {
@@ -101,18 +115,31 @@ export function toQuestion(question) {
     difficulty: question.difficulty || null,
     tags: Array.isArray(question.tags) ? question.tags.map(String) : [],
     explanation: stripHtml(explanationHtml),
+    explanationHtml,
     explanationImage: getImageUri(explanationHtml)
       ? { uri: getImageUri(explanationHtml) }
       : undefined,
   };
 }
 
-function SelectionCard({ title, subtitle, icon, count, testDetails, onPress }) {
+function SelectionCard({ title, subtitle, icon, count, testDetails, isLocked = false, onPress }) {
+  const hasTestDetails = testDetails?.length > 0;
+  const scheduleIconNames = {
+    calendar: 'calendar-blank-outline',
+    clock: 'clock-outline',
+    award: 'medal-outline',
+    timer: 'timer-outline',
+  };
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}${subtitle ? `. ${subtitle}` : ''}${testDetails?.length
-        ? `. ${testDetails.map((test) => [test.title, ...test.lines].join('. ')).join('. ')}`
+      accessibilityLabel={`${title}${subtitle ? `. ${subtitle}` : ''}${isLocked ? '. Plan required' : ''}${hasTestDetails
+        ? `. ${testDetails.map((test) => [
+          test.startAt ? `Start ${formatDateTime(test.startAt)}` : null,
+          test.endAt ? `End ${formatDateTime(test.endAt)}` : null,
+          `${test.totalMarks} marks`,
+          `Duration ${test.duration}`,
+        ].filter(Boolean).join('. ')).join('. ')}`
         : ''}`}
       onPress={onPress}
       style={styles.cardPressable}
@@ -123,12 +150,20 @@ function SelectionCard({ title, subtitle, icon, count, testDetails, onPress }) {
           style={[styles.card, pressed && styles.cardPressed]}
           contentStyle={[
             styles.cardContent,
-            testDetails?.length > 0 && styles.cardContentWithTests,
+            hasTestDetails && styles.cardContentWithTests,
           ]}
           radius={24}
         >
           <View style={styles.cardMainRow}>
-            {icon ? (
+            {hasTestDetails ? (
+              <View style={styles.topicIcon}>
+                <MaterialCommunityIcons
+                  name="clipboard-check-outline"
+                  size={30}
+                  color="#10166B"
+                />
+              </View>
+            ) : icon ? (
               <Image source={icon} style={styles.itemIcon} accessibilityLabel={`${title} icon`} />
             ) : (
               <View style={styles.topicIcon}>
@@ -139,22 +174,72 @@ function SelectionCard({ title, subtitle, icon, count, testDetails, onPress }) {
               <Text numberOfLines={2} style={styles.itemTitle}>{title}</Text>
               {subtitle ? <Text numberOfLines={2} style={styles.itemSubtitle}>{subtitle}</Text> : null}
             </View>
-            {Number.isInteger(count) ? <Text style={styles.count}>{count}</Text> : null}
+            {!hasTestDetails && Number.isInteger(count) ? <Text style={styles.count}>{count}</Text> : null}
             <LinearGradient
               colors={['#4C6FE8', '#4FE4BA']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.arrowCircle}
             >
-              <Feather name="arrow-right" size={20} color="#FFFFFF" />
+              <Feather name={isLocked ? 'lock' : 'arrow-right'} size={20} color="#FFFFFF" />
             </LinearGradient>
           </View>
           {testDetails?.map((test) => (
             <View key={test.id} style={styles.testDetails}>
-              <Text style={styles.testDetailsTitle}>{test.title}</Text>
-              {test.lines.map((line, index) => (
-                <Text key={`${test.id}-${index}`} style={styles.testDetailsText}>{line}</Text>
-              ))}
+              {test.startAt ? (
+                <>
+                  <View style={styles.testDetailsSeparator} />
+                  <View style={styles.testScheduleRow}>
+                    <MaterialCommunityIcons
+                      name={scheduleIconNames.calendar}
+                      size={20}
+                      color="#10166B"
+                    />
+                    <Text style={styles.testScheduleLabel}>Start:</Text>
+                    <Text numberOfLines={1} style={styles.testScheduleValue}>
+                      {formatDateTime(test.startAt)}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+              {test.endAt ? (
+                <>
+                  <View style={styles.testDetailsSeparator} />
+                  <View style={styles.testScheduleRow}>
+                    <MaterialCommunityIcons
+                      name={scheduleIconNames.clock}
+                      size={20}
+                      color="#10166B"
+                    />
+                    <Text style={styles.testScheduleLabel}>End:</Text>
+                    <Text numberOfLines={1} style={styles.testScheduleValue}>
+                      {formatDateTime(test.endAt)}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+              <View style={styles.testDetailsSeparator} />
+              <View style={styles.testScheduleSummary}>
+                <View style={styles.testMarksDetail}>
+                  <MaterialCommunityIcons
+                    name={scheduleIconNames.award}
+                    size={22}
+                    color="#10166B"
+                  />
+                  <Text style={styles.testSummaryText}>{test.totalMarks} marks</Text>
+                </View>
+                <View style={styles.testDetailsDivider} />
+                <View style={styles.testDurationDetail}>
+                  <MaterialCommunityIcons
+                    name={scheduleIconNames.timer}
+                    size={20}
+                    color="#10166B"
+                  />
+                  <Text style={styles.testSummaryText} numberOfLines={1}>
+                    Duration: {test.duration}
+                  </Text>
+                </View>
+              </View>
             </View>
           ))}
         </GlassCard>
@@ -183,6 +268,7 @@ export default function QBankScreen({
   onBack,
   onNavigate,
   onNotificationPress,
+  onRequestUpgrade,
   bookmarkedKeys = [],
   onToggleBookmark,
 }) {
@@ -207,8 +293,13 @@ export default function QBankScreen({
         const product = nextCatalog.products.find(
           (item) => String(item.id) === String(initialProductId),
         );
-        if (product) setSelectedProductId(String(product.id));
-        else throw new Error('This product is no longer available.');
+        if (product?.hasAccess) setSelectedProductId(String(product.id));
+        else if (product) {
+          setSelectedProductId(null);
+          onRequestUpgrade?.(product.name);
+        } else {
+          throw new Error('This product is no longer available.');
+        }
       }
     } catch (error) {
       console.error('Unable to load Question Bank content.', error);
@@ -276,12 +367,10 @@ export default function QBankScreen({
           : 0;
         return {
           id: String(test.id),
-          title: test.title,
-          lines: [
-            `Start: ${test.startDateTimeEnabled && test.startAt ? formatDateTime(test.startAt) : 'Not set'}`,
-            `End: ${test.endDateTimeEnabled && test.endAt ? formatDateTime(test.endAt) : 'Not set'}`,
-            `${testQuestions.length} questions · ${testQuestions.length * marksPerQuestion} total marks · Duration: ${formatDuration(test.durationEnabled ? test.durationMinutes : null)}`,
-          ],
+          startAt: test.startDateTimeEnabled ? test.startAt : null,
+          endAt: test.endDateTimeEnabled ? test.endAt : null,
+          totalMarks: testQuestions.length * marksPerQuestion,
+          duration: formatDuration(test.durationEnabled ? test.durationMinutes : null),
         };
       });
   }
@@ -402,12 +491,18 @@ export default function QBankScreen({
               <SelectionCard
                 key={product.id}
                 title={product.name}
-                subtitle={product.description || 'Question Bank'}
-                count={catalog.questions.filter((question) =>
+                subtitle={product.hasAccess
+                  ? product.description || 'Question Bank'
+                  : 'Plan required · Tap to view plans'}
+                count={product.hasAccess ? catalog.questions.filter((question) =>
                   String(question.productId) === String(product.id) &&
                   String(question.status || 'Active').toLowerCase() === 'active',
-                ).length}
-                onPress={() => setSelectedProductId(String(product.id))}
+                ).length : undefined}
+                isLocked={!product.hasAccess}
+                onPress={() => {
+                  if (product.hasAccess) setSelectedProductId(String(product.id));
+                  else onRequestUpgrade?.(product.name);
+                }}
               />
             )) : !selectedSubject ? productSubjects.map((subject) => (
               <SelectionCard
@@ -509,6 +604,7 @@ const styles = StyleSheet.create({
   cardContentWithTests: {
     flexDirection: 'column',
     alignItems: 'stretch',
+    padding: 18,
   },
   cardMainRow: {
     width: '100%',
@@ -551,21 +647,57 @@ const styles = StyleSheet.create({
   testDetails: {
     width: '100%',
     marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(87,120,164,0.25)',
   },
-  testDetailsTitle: {
-    color: '#100568',
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: typography.fontFamily.semiBold,
+  testDetailsSeparator: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 4,
+    backgroundColor: 'rgba(255,255,255,0.75)',
   },
-  testDetailsText: {
+  testScheduleRow: {
+    minHeight: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  testScheduleLabel: {
+    width: 44,
     color: '#5778A4',
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: typography.fontFamily.regular,
+    fontSize: 14,
+    fontFamily: typography.fontFamily.medium,
+  },
+  testScheduleValue: {
+    flex: 1,
+    color: '#100568',
+    fontSize: 14,
+    fontFamily: typography.fontFamily.medium,
+  },
+  testScheduleSummary: {
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  testMarksDetail: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  testDetailsDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 24,
+    backgroundColor: 'rgba(16,5,104,0.3)',
+  },
+  testDurationDetail: {
+    flex: 1.35,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 10,
+  },
+  testSummaryText: {
+    color: '#100568',
+    fontSize: 13,
+    fontFamily: typography.fontFamily.semiBold,
   },
   count: {
     color: '#5778A4',

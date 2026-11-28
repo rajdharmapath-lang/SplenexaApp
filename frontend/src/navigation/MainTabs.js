@@ -22,7 +22,9 @@ import BookmarksScreen from '../screens/profile/BookmarksScreen';
 import BookmarkDetailScreen from '../screens/profile/BookmarkDetailScreen';
 import PreviewDetailScreen from '../screens/PreviewDetailScreen';
 import DailyQuestionScreen from '../screens/home/DailyQuestionScreen';
+import CheckoutScreen from '../screens/checkout/CheckoutScreen';
 import { fetchQuestionBank } from '../services/questionBankService';
+import { fetchUserEntitlements } from '../services/paymentService';
 
 const TEST_LOCKS_STORAGE_KEY = 'splenexa.test-locks.v1';
 const TEST_HISTORY_STORAGE_KEY = 'splenexa.test-history.v1';
@@ -101,6 +103,10 @@ export default function MainTabs({
   onSignOut,
 }) {
   const [activeScreen, setActiveScreen] = useState('home');
+  const [checkoutReturnScreen, setCheckoutReturnScreen] = useState('home');
+  const [entitledProductIds, setEntitledProductIds] = useState(() => new Set());
+  const [entitlementsLoaded, setEntitlementsLoaded] = useState(false);
+  const [entitlementsLoadError, setEntitlementsLoadError] = useState(null);
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewReturnScreen, setPreviewReturnScreen] = useState('home');
   const [libraryReturnScreen, setLibraryReturnScreen] = useState('home');
@@ -143,6 +149,25 @@ export default function MainTabs({
   const streakLoadPromiseRef = useRef(null);
   const streakLoadFailedRef = useRef(false);
   const attemptLocksMigratedRef = useRef(false);
+
+  const refreshProductAccess = useCallback(async () => {
+    setEntitlementsLoaded(false);
+    try {
+      const entitlements = await fetchUserEntitlements();
+      const productIds = entitlements.flatMap((entitlement) => entitlement.productIds);
+      setEntitledProductIds(new Set(productIds));
+      setEntitlementsLoadError(null);
+    } catch (error) {
+      console.error('Unable to load product access.', error);
+      setEntitlementsLoadError(error);
+    } finally {
+      setEntitlementsLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshProductAccess();
+  }, [refreshProductAccess]);
 
   useEffect(() => {
     let isMounted = true;
@@ -547,6 +572,7 @@ export default function MainTabs({
           options: question.options,
           answer: question.answer,
           explanation: question.explanation ?? '',
+          explanationHtml: question.explanationHtml ?? '',
           explanationImage: question.explanationImage,
           explanationImageAspectRatio: question.explanationImageAspectRatio,
           explanationTable: question.explanationTable,
@@ -574,7 +600,88 @@ export default function MainTabs({
     });
   }, [questionReturnScreen, questionTestKey, questionTitle]);
 
-  const showAppAlert = (title, message) => setAppAlert({ title, message });
+  const showAppAlert = (title, message, actions) => setAppAlert({ title, message, actions });
+
+  const openCheckout = (returnScreen = activeScreen) => {
+    setCheckoutReturnScreen(returnScreen);
+    setActiveScreen('checkout');
+  };
+
+  const requestUpgrade = (productName) => {
+    showAppAlert(
+      'Upgrade required',
+      `Your current plan does not include ${productName}. Choose a plan to unlock it.`,
+      [
+        {
+          label: 'Not now',
+          variant: 'secondary',
+          onPress: () => setAppAlert(null),
+        },
+        {
+          label: 'View plans',
+          variant: 'primary',
+          onPress: () => {
+            setAppAlert(null);
+            openCheckout(activeScreen);
+          },
+        },
+      ],
+    );
+  };
+
+  const openProductIfEntitled = (productId, productName, onAllowed) => {
+    if (!entitlementsLoaded) {
+      showAppAlert('Checking product access', 'Please wait while we verify your active plan.');
+      return;
+    }
+    if (entitlementsLoadError) {
+      showAppAlert(
+        'Unable to verify access',
+        'Your active plan could not be checked. Retry now or view available plans.',
+        [
+          {
+            label: 'Retry',
+            variant: 'secondary',
+            onPress: () => {
+              setAppAlert(null);
+              refreshProductAccess();
+            },
+          },
+          {
+            label: 'View plans',
+            variant: 'primary',
+            onPress: () => {
+              setAppAlert(null);
+              openCheckout(activeScreen);
+            },
+          },
+        ],
+      );
+      return;
+    }
+    if (!entitledProductIds.has(productId)) {
+      requestUpgrade(productName);
+      return;
+    }
+    onAllowed();
+  };
+
+  const openProtectedLibrary = (screen, productId, productName, returnScreen = activeScreen) => {
+    openProductIfEntitled(productId, productName, () => openLibrary(screen, returnScreen));
+  };
+
+  const handlePurchaseComplete = (entitlement) => {
+    const purchasedProductIds = Array.isArray(entitlement?.productIds)
+      ? entitlement.productIds.filter((productId) => typeof productId === 'string')
+      : [];
+    if (!purchasedProductIds.length) {
+      refreshProductAccess();
+      return;
+    }
+    setEntitledProductIds((current) => new Set([...current, ...purchasedProductIds]));
+    setEntitlementsLoadError(null);
+    setEntitlementsLoaded(true);
+  };
 
   const recordLearningActivity = () => {
     const save = streakSaveQueueRef.current.then(async () => {
@@ -671,7 +778,7 @@ export default function MainTabs({
         visible={appAlert !== null}
         title={appAlert?.title}
         message={appAlert?.message}
-        actions={[
+        actions={appAlert?.actions || [
           {
             label: 'OK',
             variant: 'primary',
@@ -694,6 +801,7 @@ export default function MainTabs({
       activeScreen !== 'pdfLibrary' &&
       activeScreen !== 'videos' &&
       activeScreen !== 'notifications' &&
+      activeScreen !== 'checkout' &&
       activeScreen !== 'profile' &&
       activeScreen !== 'attempts' &&
       activeScreen !== 'bookmarks' &&
@@ -714,7 +822,9 @@ export default function MainTabs({
         return false;
       }
       setActiveScreen(
-        activeScreen === 'testSeriesTests'
+        activeScreen === 'checkout'
+          ? checkoutReturnScreen
+          : activeScreen === 'testSeriesTests'
           ? 'testSeries'
           : activeScreen === 'imageBank' ||
           activeScreen === 'pdfLibrary' ||
@@ -752,6 +862,7 @@ export default function MainTabs({
     return () => subscription.remove();
   }, [
     activeScreen,
+    checkoutReturnScreen,
     libraryReturnScreen,
     notificationReturnScreen,
     previewReturnScreen,
@@ -843,6 +954,10 @@ export default function MainTabs({
       if (!product) {
         throw new Error('The product for this test is no longer available.');
       }
+      if (!product.hasAccess) {
+        requestUpgrade(product.name);
+        return;
+      }
       const now = Date.now();
       if (test.startDateTimeEnabled && new Date(test.startAt).getTime() > now) {
         throw new Error('This test is not available yet.');
@@ -893,6 +1008,10 @@ export default function MainTabs({
   };
 
   const openQuestionBankProduct = (product) => {
+    if (!product.hasAccess) {
+      requestUpgrade(product.name);
+      return;
+    }
     setSelectedQBankProductId(String(product.id));
     setLibraryReturnScreen('testSeries');
     setActiveScreen('qBank');
@@ -906,15 +1025,21 @@ export default function MainTabs({
   const openNotification = (notificationId) => {
     switch (notificationId) {
       case 'anatomy-video':
-        setVideoSubjectTitle('Anatomy');
-        setVideoTopicReturnScreen('notifications');
-        setActiveScreen('videoTopic');
+        openProductIfEntitled('video-library', 'Videos', () => {
+          setVideoSubjectTitle('Anatomy');
+          setVideoTopicReturnScreen('notifications');
+          setActiveScreen('videoTopic');
+        });
         break;
       case 'anatomy-pdf':
-        openPreview('Anatomy', 'PDF Library', 'notifications');
+        openProductIfEntitled('pdf-library', 'PDF Library', () => {
+          openPreview('Anatomy', 'PDF Library', 'notifications');
+        });
         break;
       case 'anatomy-image':
-        openPreview('Anatomy', 'Image Bank', 'notifications');
+        openProductIfEntitled('image-based-test', 'Image Bank', () => {
+          openPreview('Anatomy', 'Image Bank', 'notifications');
+        });
         break;
       case 'grand-test-4':
         openQuestion('Grand Test 4', 'grandTest');
@@ -929,7 +1054,9 @@ export default function MainTabs({
         setActiveScreen('qBank');
         break;
       case 'image-based-test-4':
-        openQuestion('IBT 4', 'imageBasedTest');
+        openProductIfEntitled('image-based-test', 'Image Based Tests', () =>
+          openQuestion('IBT 4', 'imageBasedTest'),
+        );
         break;
       default:
         break;
@@ -1044,7 +1171,7 @@ export default function MainTabs({
       setSelectedQBankProductId(null);
       setActiveScreen('testSeries');
     } else if (tab === 'videos') {
-      openLibrary('videos');
+      openProtectedLibrary('videos', 'video-library', 'Videos');
     } else if (tab === 'profile') {
       setActiveScreen(tab);
     } else if (tab === 'notifications') {
@@ -1165,7 +1292,11 @@ export default function MainTabs({
         onBack={() => setActiveScreen('testSeries')}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
-        onOpenTest={(test) => openQuestion(`IBT ${test.id}`, 'imageBasedTest')}
+        onOpenTest={(test) => openProductIfEntitled(
+          'image-based-test',
+          'Image Based Tests',
+          () => openQuestion(`IBT ${test.id}`, 'imageBasedTest'),
+        )}
       />,
     );
   }
@@ -1185,7 +1316,7 @@ export default function MainTabs({
   }
 
   if (activeScreen === 'qBank') {
-    return (
+    return withAppAlert(
       <QBankScreen
         initialProductId={selectedQBankProductId}
         onBack={() => {
@@ -1194,9 +1325,10 @@ export default function MainTabs({
         }}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
+        onRequestUpgrade={requestUpgrade}
         bookmarkedKeys={bookmarks.map((bookmark) => bookmark.identity)}
         onToggleBookmark={toggleQuestionBookmark}
-      />
+      />,
     );
   }
 
@@ -1356,6 +1488,15 @@ export default function MainTabs({
     );
   }
 
+  if (activeScreen === 'checkout') {
+    return withAppAlert(
+      <CheckoutScreen
+        onBack={() => setActiveScreen(checkoutReturnScreen)}
+        onPurchaseComplete={handlePurchaseComplete}
+      />,
+    );
+  }
+
   return withAppAlert(
     <HomeScreen
       userName={userName}
@@ -1373,11 +1514,14 @@ export default function MainTabs({
       onNotificationPress={onNotificationPress}
       onAnswerQuestion={openDailyQuestion}
       onOpenPreviousVideo={() => {
-        recordLearningActivity();
-        openPreview('Previous Video', 'Previous Video', 'home');
+        openProductIfEntitled('video-library', 'Videos', () => {
+          recordLearningActivity();
+          openPreview('Previous Video', 'Previous Video', 'home');
+        });
       }}
-      onOpenPdf={() => openLibrary('pdfLibrary', 'home')}
-      onOpenImageBank={() => setActiveScreen('imageBank')}
+      onOpenPdf={() => openProtectedLibrary('pdfLibrary', 'pdf-library', 'PDF Library', 'home')}
+      onOpenImageBank={() => openProtectedLibrary('imageBank', 'image-based-test', 'Image Bank', 'home')}
+      onOpenPlans={() => openCheckout('home')}
     />,
   );
 }

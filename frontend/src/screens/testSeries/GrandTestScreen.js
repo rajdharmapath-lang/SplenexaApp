@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
@@ -17,7 +18,18 @@ import { fetchQuestionBank } from '../../services/questionBankService';
 
 function formatDateTime(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+  return `${datePart} · ${timePart}`;
 }
 
 function formatDuration(minutes) {
@@ -25,9 +37,11 @@ function formatDuration(minutes) {
   if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return 'Not set';
   const hours = Math.floor(totalMinutes / 60);
   const remainingMinutes = totalMinutes % 60;
-  if (!hours) return `${remainingMinutes} min`;
-  if (!remainingMinutes) return `${hours} hr${hours === 1 ? '' : 's'}`;
-  return `${hours} hr ${remainingMinutes} min`;
+  const hourLabel = `${hours} hour${hours === 1 ? '' : 's'}`;
+  const minuteLabel = `${remainingMinutes} minute${remainingMinutes === 1 ? '' : 's'}`;
+  if (!hours) return minuteLabel;
+  if (!remainingMinutes) return hourLabel;
+  return `${hourLabel} ${minuteLabel}`;
 }
 
 function formatMarks(value) {
@@ -35,51 +49,19 @@ function formatMarks(value) {
   return Number.isFinite(marks) ? String(marks) : '0';
 }
 
-function ClipboardIcon() {
-  return (
-    <View style={styles.clipboardIcon}>
-      <View style={styles.clipboardClip} />
-      <Text style={styles.clipboardCheck}>✓</Text>
-    </View>
-  );
-}
-
 function ScheduleIcon({ name }) {
-  if (name === 'calendar') {
-    return (
-      <View style={styles.calendarIcon}>
-        <View style={styles.calendarTop} />
-        <View style={styles.calendarDivider} />
-      </View>
-    );
-  }
-
-  if (name === 'clock') {
-    return (
-      <View style={styles.clockIcon}>
-        <View style={styles.clockHandVertical} />
-        <View style={styles.clockHandHorizontal} />
-      </View>
-    );
-  }
-
-  if (name === 'award') {
-    return (
-      <View style={styles.awardIcon}>
-        <View style={styles.awardMedal}>
-          <Text style={styles.awardStar}>★</Text>
-        </View>
-        <View style={styles.awardRibbonLeft} />
-        <View style={styles.awardRibbonRight} />
-      </View>
-    );
-  }
-
+  const iconNames = {
+    calendar: 'calendar-blank-outline',
+    clock: 'clock-outline',
+    award: 'medal-outline',
+    timer: 'timer-outline',
+  };
   return (
-    <View style={styles.timerIcon}>
-      <View style={styles.timerTop} />
-      <View style={styles.timerHand} />
-    </View>
+    <MaterialCommunityIcons
+      name={iconNames[name]}
+      size={name === 'award' ? 24 : 22}
+      color="#100568"
+    />
   );
 }
 
@@ -122,7 +104,11 @@ function TestScheduleCard({ test, onPress, testPrefix, availabilityTime }) {
         >
           <View style={styles.cardHeader}>
             <View style={styles.testIconTile}>
-              <ClipboardIcon />
+              <MaterialCommunityIcons
+                name="clipboard-check-outline"
+                size={34}
+                color="#100568"
+              />
             </View>
             <Text numberOfLines={1} style={styles.testTitle}>
               {title}
@@ -166,12 +152,11 @@ function TestScheduleCard({ test, onPress, testPrefix, availabilityTime }) {
             <View style={styles.detailsDivider} />
             <View style={styles.durationDetail}>
               <ScheduleIcon name="timer" />
-              <Text style={styles.detailText}>{formatDuration(test.durationEnabled ? test.durationMinutes : null)}</Text>
+              <Text style={styles.detailText}>
+                Duration: {formatDuration(test.durationEnabled ? test.durationMinutes : null)}
+              </Text>
             </View>
           </View>
-          <Text style={styles.scoringDetails} numberOfLines={2}>
-            {[details[0], ...details.slice(3)].join(' · ')}
-          </Text>
         </GlassCard>
       )}
     </Pressable>
@@ -358,31 +343,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: 'rgba(74,213,226,0.18)',
   },
-  clipboardIcon: {
-    width: 27,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2.5,
-    borderColor: '#100568',
-    borderRadius: 5,
-  },
-  clipboardClip: {
-    position: 'absolute',
-    top: -6,
-    width: 14,
-    height: 9,
-    borderWidth: 2.5,
-    borderColor: '#100568',
-    borderRadius: 4,
-    backgroundColor: '#B8EEF0',
-  },
-  clipboardCheck: {
-    color: '#100568',
-    fontSize: 22,
-    lineHeight: 26,
-    fontFamily: typography.fontFamily.bold,
-  },
   testTitle: {
     flex: 1,
     color: '#100568',
@@ -412,121 +372,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  calendarIcon: {
-    width: 30,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#100568',
-    borderRadius: 4,
-  },
-  calendarTop: {
-    position: 'absolute',
-    top: -4,
-    width: 20,
-    height: 5,
-    borderTopWidth: 2,
-    borderColor: '#100568',
-  },
-  calendarDivider: {
-    position: 'absolute',
-    top: 5,
-    width: '100%',
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#100568',
-  },
-  clockIcon: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#100568',
-    borderRadius: 11,
-  },
-  clockHandVertical: {
-    position: 'absolute',
-    top: 3,
-    width: 2,
-    height: 7,
-    backgroundColor: '#100568',
-  },
-  clockHandHorizontal: {
-    position: 'absolute',
-    top: 9,
-    left: 9,
-    width: 6,
-    height: 2,
-    backgroundColor: '#100568',
-  },
-  awardIcon: {
-    width: 30,
-    height: 28,
-    alignItems: 'center',
-  },
-  awardMedal: {
-    width: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#100568',
-    borderRadius: 10,
-  },
-  awardStar: {
-    color: '#100568',
-    fontSize: 11,
-    lineHeight: 14,
-    fontFamily: typography.fontFamily.bold,
-  },
-  awardRibbonLeft: {
-    position: 'absolute',
-    left: 7,
-    bottom: 0,
-    width: 8,
-    height: 10,
-    borderWidth: 1.5,
-    borderColor: '#100568',
-    transform: [{ rotate: '18deg' }],
-  },
-  awardRibbonRight: {
-    position: 'absolute',
-    right: 7,
-    bottom: 0,
-    width: 8,
-    height: 10,
-    borderWidth: 1.5,
-    borderColor: '#100568',
-    transform: [{ rotate: '-18deg' }],
-  },
-  timerIcon: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#100568',
-    borderRadius: 11,
-  },
-  timerTop: {
-    position: 'absolute',
-    top: -5,
-    width: 8,
-    height: 4,
-    borderWidth: 1.5,
-    borderColor: '#100568',
-    borderRadius: 2,
-    backgroundColor: '#B0F3E0',
-  },
-  timerHand: {
-    position: 'absolute',
-    top: 4,
-    width: 2,
-    height: 7,
-    backgroundColor: '#100568',
-    transform: [{ rotate: '38deg' }],
   },
   rowLabel: {
     width: 44,
@@ -567,13 +412,6 @@ const styles = StyleSheet.create({
     color: '#100568',
     fontSize: 13,
     fontFamily: typography.fontFamily.semiBold,
-  },
-  scoringDetails: {
-    marginTop: 6,
-    marginLeft: 36,
-    color: '#5778A4',
-    fontSize: 12,
-    fontFamily: typography.fontFamily.medium,
   },
   emptyMessage: {
     marginTop: 18,

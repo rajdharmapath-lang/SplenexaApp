@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import ThemedAlert from '../../components/ThemedAlert';
 import AppBackground from '../../components/AppBackground';
+import RichExplanation from '../../components/RichExplanation';
 import typography from '../../theme/typography';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
@@ -475,7 +476,12 @@ export default function QuestionScreen({
             </GlassCard>
           ) : null}
 
-          {submitted && question.explanation ? (
+          {submitted && (
+            question.explanation ||
+            question.explanationHtml ||
+            question.explanationImage ||
+            question.explanationTable
+          ) ? (
             <GlassCard
               {...glassCardEffects}
               radius={28}
@@ -485,7 +491,10 @@ export default function QuestionScreen({
                 <Text style={styles.explanationCheck}>✓</Text>
                 <Text style={styles.explanationHeading}>Explanation</Text>
               </View>
-              <Text style={styles.explanationText}>{question.explanation}</Text>
+              <RichExplanation
+                html={question.explanationHtml}
+                fallback={question.explanation}
+              />
               {question.explanationImage ? (
                 <GlassCard
                   {...glassCardEffects}

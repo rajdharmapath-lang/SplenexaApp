@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import typography from '../../theme/typography';
 import AppBackground from '../../components/AppBackground';
+import RichExplanation from '../../components/RichExplanation';
 
 export default function BookmarkDetailScreen({ bookmark, onBack }) {
   const insets = useSafeAreaInsets();
@@ -24,7 +25,10 @@ export default function BookmarkDetailScreen({ bookmark, onBack }) {
   const imageWidth = Math.min(width - 84, 420 * questionImageAspectRatio);
   const explanationImageWidth = Math.min(width - 84, 420 * explanationImageAspectRatio);
   const hasExplanation = Boolean(
-    bookmark.explanation?.trim() || bookmark.explanationImage || bookmark.explanationTable,
+    bookmark.explanationHtml?.trim() ||
+    bookmark.explanation?.trim() ||
+    bookmark.explanationImage ||
+    bookmark.explanationTable,
   );
 
   return (
@@ -121,13 +125,16 @@ export default function BookmarkDetailScreen({ bookmark, onBack }) {
             <Feather name="book-open" size={19} color={theme.teal} />
             <Text style={styles.sectionHeading}>Explanation</Text>
           </View>
-          <Text style={styles.explanationText}>
-            {bookmark.explanation?.trim()
-              ? bookmark.explanation
-              : !hasExplanation
-                ? 'Explanation is not available for this question yet.'
-                : null}
-          </Text>
+          {hasExplanation ? (
+            <RichExplanation
+              html={bookmark.explanationHtml}
+              fallback={bookmark.explanation}
+            />
+          ) : (
+            <Text style={styles.explanationText}>
+              Explanation is not available for this question yet.
+            </Text>
+          )}
           {bookmark.explanationImage ? (
             <Image
               source={bookmark.explanationImage}

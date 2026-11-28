@@ -140,7 +140,9 @@ export default function TestSeriesScreen({
               <Pressable
                 key={product.id}
                 accessibilityRole="button"
-                accessibilityLabel={`${product.name}. ${product.description || 'Product'}`}
+                accessibilityLabel={`${product.name}. ${product.hasAccess
+                  ? product.description || 'Product'
+                  : 'Upgrade your plan to access this product'}`}
                 onPress={() => onOpenProduct?.(product)}
                 style={styles.cardGap}
               >
@@ -156,7 +158,9 @@ export default function TestSeriesScreen({
                     <View style={styles.textWrap}>
                       <Text style={styles.cardTitle} numberOfLines={1}>{product.name}</Text>
                       <Text style={styles.cardSub}>
-                        {product.description || `${questionCount} active questions`}
+                        {product.hasAccess
+                          ? product.description || `${questionCount} active questions`
+                          : 'Plan required · Tap to view plans'}
                       </Text>
                     </View>
                     <LinearGradient
@@ -165,7 +169,7 @@ export default function TestSeriesScreen({
                       end={{ x: 1, y: 1 }}
                       style={styles.arrow}
                     >
-                      <Feather name="arrow-right" size={22} color="#FFFFFF" />
+                      <Feather name={product.hasAccess ? 'arrow-right' : 'lock'} size={22} color="#FFFFFF" />
                     </LinearGradient>
                   </GlassCard>
                 )}

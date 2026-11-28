@@ -248,6 +248,7 @@ export default function HomeScreen({
   onOpenPreviousVideo,
   onOpenPdf,
   onOpenImageBank,
+  onOpenPlans,
   onNavigate,
   onNotificationPress,
 }) {
@@ -274,6 +275,28 @@ export default function HomeScreen({
           <Text style={styles.greetingTitle}>Hi, {displayName}</Text>
           <Text style={styles.greetingSubtitle}>Let’s continue your FMGE learning.</Text>
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Choose a fee plan"
+          onPress={onOpenPlans}
+          style={({ pressed }) => [styles.planPressable, pressed && styles.cardPressed]}
+        >
+          <GlassCard {...glassCardEffects} contentStyle={styles.planCardContent}>
+            <View style={styles.planCopy}>
+              <Text style={styles.planTitle}>Choose Your Plan</Text>
+              <Text style={styles.planSubtitle}>Explore durations and offer prices</Text>
+            </View>
+            <LinearGradient
+              colors={theme.accent}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.planArrow}
+            >
+              <Feather name="arrow-right" size={22} color="#FFFFFF" />
+            </LinearGradient>
+          </GlassCard>
+        </Pressable>
 
         <GlassCard
           {...glassCardEffects}
@@ -451,6 +474,38 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     fontFamily: typography.fontFamily.regular,
+  },
+  planPressable: {
+    marginTop: 16,
+  },
+  planCardContent: {
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  planCopy: {
+    flex: 1,
+  },
+  planTitle: {
+    color: theme.navy,
+    fontSize: 17,
+    fontFamily: typography.fontFamily.bold,
+  },
+  planSubtitle: {
+    marginTop: 3,
+    color: theme.muted,
+    fontSize: 12,
+    fontFamily: typography.fontFamily.medium,
+  },
+  planArrow: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 21,
   },
   streakCard: {
     marginTop: 20,
