@@ -301,9 +301,8 @@ export default function QBankScreen({
           throw new Error('This product is no longer available.');
         }
       }
-    } catch (error) {
-      console.error('Unable to load Question Bank content.', error);
-      setLoadError(error);
+    } catch {
+      setLoadError(new Error('Question Bank content is temporarily unavailable.'));
     } finally {
       setLoading(false);
     }
@@ -396,9 +395,8 @@ export default function QBankScreen({
         questions,
         reviewEnabled: Boolean(selectedProduct.isReviewEnabled),
       });
-    } catch (error) {
-      console.error('Unable to prepare Question Bank questions.', error);
-      setLoadError(error);
+    } catch {
+      setLoadError(new Error('Questions are temporarily unavailable.'));
     }
   }
 
@@ -471,8 +469,8 @@ export default function QBankScreen({
           <EmptyState title="Loading Question Bank" message="Connecting to the shared catalog…" />
         ) : loadError && !catalog ? (
           <EmptyState
-            title="Question Bank unavailable"
-            message={loadError.message}
+            title="Question Bank is temporarily unavailable"
+            message="Please check your connection and try again."
             action="Try again"
             onAction={loadCatalog}
           />
@@ -480,8 +478,10 @@ export default function QBankScreen({
           <EmptyState title="No products available" message="Active Question Bank products will appear here." />
         ) : loadError ? (
           <EmptyState
-            title="Questions unavailable"
-            message={loadError.message}
+            title="Questions are temporarily unavailable"
+            message={loadError.message === 'No active questions are available in this topic yet.'
+              ? 'No questions are available in this topic yet.'
+              : 'Please try again in a moment.'}
             action="Try again"
             onAction={() => selectedSubject && openQuestionGroup(selectedSubject, selectedTopic)}
           />
@@ -538,7 +538,9 @@ export default function QBankScreen({
               <EmptyState title="No subjects available" message="Subjects added in Question Bank will appear here." />
             ) : null}
             {loadError ? (
-              <Text accessibilityRole="alert" style={styles.inlineError}>{loadError.message}</Text>
+              <Text accessibilityRole="alert" style={styles.inlineError}>
+                Questions are temporarily unavailable. Please try again.
+              </Text>
             ) : null}
           </View>
         )}

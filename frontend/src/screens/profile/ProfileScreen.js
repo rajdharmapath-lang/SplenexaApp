@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import {
+  Keyboard,
+  Modal,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
+  Text as NativeText,
+  TextInput,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,6 +17,16 @@ import BottomNav from '../../components/BottomNav';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import typography from '../../theme/typography';
 import AppBackground from '../../components/AppBackground';
+
+const noTextShadow = {
+  textShadowColor: 'transparent',
+  textShadowOffset: { width: 0, height: 0 },
+  textShadowRadius: 0,
+};
+
+function Text({ style, ...props }) {
+  return <NativeText {...props} style={[style, noTextShadow]} />;
+}
 
 function InfoLine({ icon, label, value }) {
   if (!value) {
@@ -56,8 +70,28 @@ function MenuRow({ icon, title, subtitle, onPress }) {
   );
 }
 
+function EmailLine({ email, onPress }) {
+  return (
+    <View style={styles.infoLine}>
+      <View style={styles.infoIcon}><Feather name="mail" size={16} color={theme.teal} /></View>
+      <Text style={styles.infoLabel}>Email</Text>
+      <Text style={styles.infoColon}>:</Text>
+      <Text style={styles.emailValue} numberOfLines={1}>{email || 'Not provided'}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={email ? 'Edit email address' : 'Add email address'}
+        hitSlop={8}
+        onPress={onPress}
+      >
+        <Text style={styles.emailAction}>{email ? 'Edit' : 'Add'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function ProfileScreen({
   userName = '',
+  email = '',
   phoneNumber = '',
   stateName = '',
   batchYear = '',
@@ -67,11 +101,42 @@ export default function ProfileScreen({
   onOpenPerformance,
   onOpenAnnotatedFiles,
   onOpenBookmarks,
+  onSaveEmail,
   onSignOut,
 }) {
   const insets = useSafeAreaInsets();
+  const [emailModalVisible, setEmailModalVisible] = useState(false);
+  const [emailDraft, setEmailDraft] = useState(email);
+  const [emailError, setEmailError] = useState('');
+  const [isSavingEmail, setIsSavingEmail] = useState(false);
   const displayName = userName.trim() || 'Student';
   const initial = displayName.charAt(0).toUpperCase();
+
+  function openEmailEditor() {
+    setEmailDraft(email);
+    setEmailError('');
+    setEmailModalVisible(true);
+  }
+
+  async function saveEmail() {
+    const normalizedEmail = emailDraft.trim().toLowerCase();
+    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setEmailError('Enter a valid email address or leave it blank.');
+      return;
+    }
+
+    Keyboard.dismiss();
+    setIsSavingEmail(true);
+    setEmailError('');
+    try {
+      await onSaveEmail(normalizedEmail);
+      setEmailModalVisible(false);
+    } catch (error) {
+      setEmailError(error.message || 'Unable to save email address.');
+    } finally {
+      setIsSavingEmail(false);
+    }
+  }
 
   return (
     <AppBackground variant="profile">
@@ -123,6 +188,7 @@ export default function ProfileScreen({
               label="Phone"
               value={phoneNumber}
             />
+            <EmailLine email={email} onPress={openEmailEditor} />
           </View>
         </GlassCard>
 
@@ -177,6 +243,59 @@ export default function ProfileScreen({
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
       />
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setEmailModalVisible(false)}
+        transparent
+        visible={emailModalVisible}
+      >
+        <View style={styles.emailModalRoot}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close email editor"
+            onPress={() => setEmailModalVisible(false)}
+            style={styles.emailModalBackdrop}
+          />
+          <GlassCard {...glassCardEffects} radius={26} contentStyle={styles.emailModal}>
+            <Text style={styles.emailModalTitle}>Email address</Text>
+            <Text style={styles.emailModalSubtitle}>Optional. This email is not verified.</Text>
+            <TextInput
+              accessibilityLabel="Email address"
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              maxLength={254}
+              onChangeText={setEmailDraft}
+              placeholder="name@example.com"
+              placeholderTextColor="#7A829B"
+              style={styles.emailInput}
+              textContentType="emailAddress"
+              value={emailDraft}
+            />
+            {emailError ? <Text style={styles.emailError}>{emailError}</Text> : null}
+            <View style={styles.emailModalActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSavingEmail}
+                onPress={() => setEmailModalVisible(false)}
+                style={styles.emailCancelButton}
+              >
+                <Text style={styles.emailCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isSavingEmail }}
+                disabled={isSavingEmail}
+                onPress={saveEmail}
+                style={[styles.emailSaveButton, isSavingEmail && styles.emailSaveButtonDisabled]}
+              >
+                <Text style={styles.emailSaveText}>{isSavingEmail ? 'Saving...' : 'Save'}</Text>
+              </Pressable>
+            </View>
+          </GlassCard>
+        </View>
+      </Modal>
     </AppBackground>
   );
 }
@@ -289,6 +408,89 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: typography.fontFamily.semiBold,
     color: theme.navy,
+  },
+  emailValue: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: typography.fontFamily.semiBold,
+    color: theme.navy,
+  },
+  emailAction: {
+    color: theme.teal,
+    fontSize: 12,
+    fontFamily: typography.fontFamily.bold,
+    marginLeft: 6,
+  },
+  emailModalRoot: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  emailModalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(16, 5, 40, 0.42)',
+  },
+  emailModal: {
+    padding: 22,
+  },
+  emailModalTitle: {
+    color: theme.navy,
+    fontSize: 20,
+    fontFamily: typography.fontFamily.bold,
+  },
+  emailModalSubtitle: {
+    color: theme.muted,
+    fontSize: 13,
+    fontFamily: typography.fontFamily.regular,
+    marginTop: 6,
+  },
+  emailInput: {
+    borderColor: 'rgba(16, 5, 104, 0.18)',
+    borderRadius: 14,
+    borderWidth: 1,
+    color: theme.navy,
+    fontSize: 15,
+    marginTop: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  emailError: {
+    color: '#C0445A',
+    fontSize: 12,
+    fontFamily: typography.fontFamily.medium,
+    marginTop: 8,
+  },
+  emailModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 20,
+    gap: 10,
+  },
+  emailCancelButton: {
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  emailCancelText: {
+    color: theme.navy,
+    fontSize: 14,
+    fontFamily: typography.fontFamily.semiBold,
+  },
+  emailSaveButton: {
+    backgroundColor: theme.teal,
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+  },
+  emailSaveButtonDisabled: {
+    opacity: 0.6,
+  },
+  emailSaveText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: typography.fontFamily.bold,
   },
   sectionTitle: {
     marginTop: 20,

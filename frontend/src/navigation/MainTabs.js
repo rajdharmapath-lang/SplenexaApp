@@ -69,12 +69,19 @@ function getCurrentWeekStreakDays(activityDates, today = new Date()) {
   const monday = new Date(today);
   monday.setHours(0, 0, 0, 0);
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const todayKey = getLocalDateKey(today);
   const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   return labels.map((label, index) => {
     const date = new Date(monday);
     date.setDate(monday.getDate() + index);
-    return { label, completed: completedDates.has(getLocalDateKey(date)) };
+    const dateKey = getLocalDateKey(date);
+    return {
+      label,
+      date: date.getDate(),
+      completed: completedDates.has(dateKey),
+      isToday: dateKey === todayKey,
+    };
   });
 }
 
@@ -96,9 +103,11 @@ function getCurrentStreakLength(activityDates, today = new Date()) {
 
 export default function MainTabs({
   userName,
+  email,
   phoneNumber,
   userState,
   batchYear,
+  onSaveEmail,
   onNotificationPress,
   onSignOut,
 }) {
@@ -187,7 +196,12 @@ export default function MainTabs({
             }
           });
         if (!questions.length) {
-          throw new Error('No active questions are available in the database yet.');
+          if (isMounted) {
+            setDailyQuestion(null);
+            setDailyQuestionReady(true);
+            setDailyQuestionLoadError(null);
+          }
+          return;
         }
         const selectedQuestion = questions.find(
           (question) => String(question.id) === savedQuestionId,
@@ -204,9 +218,10 @@ export default function MainTabs({
         }
       })
       .catch((error) => {
-        console.error('Unable to load daily question from the database.', error);
+        console.warn('Unable to load daily question from the database.', error);
         if (isMounted) {
           setDailyQuestionLoadError(error);
+          setDailyQuestionReady(true);
         }
       });
 
@@ -723,10 +738,6 @@ export default function MainTabs({
 
   const openDailyQuestion = async () => {
     if (!dailyQuestionReady || !dailyQuestion) {
-      showAppAlert(
-        'Question unavailable',
-        dailyQuestionLoadError?.message || 'Today’s question is still loading. Please try again in a moment.',
-      );
       return;
     }
 
@@ -1193,7 +1204,6 @@ export default function MainTabs({
       return withAppAlert(
         <DailyQuestionScreen
           question={null}
-          error={dailyQuestionLoadError?.message || 'No active questions are available in the database yet.'}
           onBack={() => setActiveScreen('home')}
         />,
       );
@@ -1404,6 +1414,7 @@ export default function MainTabs({
     return (
       <ProfileScreen
         userName={userName}
+        email={email}
         phoneNumber={phoneNumber}
         stateName={userState}
         batchYear={batchYear}
@@ -1413,6 +1424,7 @@ export default function MainTabs({
         onOpenPerformance={() => openPreview('Performance', 'Performance', 'profile')}
         onOpenAnnotatedFiles={() => openPreview('Annotated Files', 'Annotated Files', 'profile')}
         onOpenBookmarks={() => setActiveScreen('bookmarks')}
+        onSaveEmail={onSaveEmail}
         onSignOut={onSignOut}
       />
     );
@@ -1506,9 +1518,14 @@ export default function MainTabs({
       streakError={streakLoadError}
       todayQuestion={
         dailyQuestion?.text ||
-        (dailyQuestionLoadError ? 'Question of the day is unavailable.' : 'Question of the day is loading…')
+        (dailyQuestionReady
+          ? dailyQuestionLoadError
+            ? 'Today’s question is temporarily unavailable.'
+            : 'A daily question will appear here soon.'
+          : 'Loading today’s question…')
       }
       todayQuestionSubject={dailyQuestion?.subjectName || ''}
+      todayQuestionAvailable={Boolean(dailyQuestion)}
       activeTab="home"
       onNavigate={onNavigate}
       onNotificationPress={onNotificationPress}

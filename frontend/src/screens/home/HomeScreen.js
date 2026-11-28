@@ -6,7 +6,7 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
+  Text as NativeText,
   View,
 } from 'react-native';
 import { useEffect, useRef } from 'react';
@@ -18,6 +18,16 @@ import typography from '../../theme/typography';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
+
+const noTextShadow = {
+  textShadowColor: 'transparent',
+  textShadowOffset: { width: 0, height: 0 },
+  textShadowRadius: 0,
+};
+
+function Text({ style, ...props }) {
+  return <NativeText {...props} style={[style, noTextShadow]} />;
+}
 
 function SectionTitle({ type, title, streakCompleted = false }) {
   const flameMotion = useRef(new Animated.Value(0)).current;
@@ -240,6 +250,7 @@ export default function HomeScreen({
   streakError,
   todayQuestion = 'Today’s question will appear here when available from the Question Bank.',
   todayQuestionSubject = '',
+  todayQuestionAvailable = false,
   previousVideoTitle = 'Previous Video',
   videoProgress = 0.55,
   thumbnail = require('../../assets/images/home-video-thumbnail.png'),
@@ -314,19 +325,24 @@ export default function HomeScreen({
           <View style={styles.streakDays}>
             {streakDays.slice(0, 7).map((day, index) => (
               <View key={`${day.label}-${index}`} style={styles.streakDay}>
-                {day.completed ? (
-                  <LinearGradient
-                    colors={theme.accent}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.completedCircle}
-                  >
-                    <Feather name="check" size={16} color="#FFFFFF" />
-                  </LinearGradient>
-                ) : (
-                  <View style={styles.streakCircle} />
-                )}
-                <Text style={[styles.dayLabel, day.completed && styles.completedDayLabel]}>{day.label}</Text>
+                <View
+                  style={[
+                    styles.streakCircle,
+                    day.isToday && styles.todayStreakCircle,
+                  ]}
+                >
+                  {day.isToday ? <Text style={styles.todayDate}>{day.date}</Text> : null}
+                </View>
+                <Text
+                  accessibilityLabel={`${day.label}${day.isToday ? ', today' : ''}${day.completed ? ', completed' : ''}`}
+                  style={[
+                    styles.dayLabel,
+                    day.completed && styles.completedDayLabel,
+                    day.isToday && styles.todayDayLabel,
+                  ]}
+                >
+                  {day.label}
+                </Text>
               </View>
             ))}
           </View>
@@ -339,23 +355,32 @@ export default function HomeScreen({
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Answer today's ${todayQuestionSubject} question`}
+          accessibilityLabel={todayQuestionAvailable
+            ? `Answer today's ${todayQuestionSubject} question`
+            : 'Daily question is not available yet'}
+          accessibilityState={{ disabled: !todayQuestionAvailable }}
+          disabled={!todayQuestionAvailable}
           onPress={onAnswerQuestion}
-          style={({ pressed }) => [styles.questionPressable, pressed && styles.cardPressed]}
+          style={({ pressed }) => [
+            styles.questionPressable,
+            pressed && todayQuestionAvailable && styles.cardPressed,
+          ]}
         >
           <GlassCard {...glassCardEffects} contentStyle={styles.questionCardContent}>
             <SectionTitle type="question" title="Today's Question" />
             <Text style={styles.questionText}>{todayQuestion}</Text>
             <View style={styles.questionFooter}>
               <Text style={styles.questionSubject}>{todayQuestionSubject}</Text>
-              <LinearGradient
-                colors={['#4C6FE8', theme.mint]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={styles.questionArrow}
-              >
-                <Feather name="arrow-right" size={22} color="#FFFFFF" />
-              </LinearGradient>
+              {todayQuestionAvailable ? (
+                <LinearGradient
+                  colors={['#4C6FE8', theme.mint]}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={styles.questionArrow}
+                >
+                  <Feather name="arrow-right" size={22} color="#FFFFFF" />
+                </LinearGradient>
+              ) : null}
             </View>
           </GlassCard>
         </Pressable>
@@ -597,12 +622,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.9)',
   },
-  completedCircle: {
-    width: 30,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 15,
+  todayStreakCircle: {
+    backgroundColor: theme.teal,
+    borderWidth: 0,
+    borderColor: theme.teal,
+  },
+  todayDate: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: typography.fontFamily.bold,
   },
   dayLabel: {
     marginTop: 6,
@@ -612,6 +641,9 @@ const styles = StyleSheet.create({
   },
   completedDayLabel: {
     color: theme.muted,
+  },
+  todayDayLabel: {
+    color: theme.navy,
   },
   questionPressable: {
     marginTop: 14,

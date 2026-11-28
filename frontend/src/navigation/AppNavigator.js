@@ -27,9 +27,16 @@ export default function AppNavigator({ onNotificationPress }) {
   return (
     <MainTabs
       userName={profile.name || ''}
+      email={profile.email || ''}
       phoneNumber={profile.dialCode && profile.phone ? `+${profile.dialCode}${profile.phone}` : ''}
       userState={profile.state || ''}
       batchYear={profile.batchYear ? String(profile.batchYear) : ''}
+      onSaveEmail={(email) => completeProfile({
+        name: profile.name,
+        state: profile.state,
+        batchYear: profile.batchYear,
+        email,
+      })}
       onNotificationPress={onNotificationPress}
       onSignOut={signOut}
     />

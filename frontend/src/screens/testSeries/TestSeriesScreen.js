@@ -36,10 +36,13 @@ export default function TestSeriesScreen({
   const [questionBankSubjects, setQuestionBankSubjects] = useState([]);
   const [questionBankQuestions, setQuestionBankQuestions] = useState([]);
   const [questionBankError, setQuestionBankError] = useState(null);
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0);
   const [availabilityTime, setAvailabilityTime] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
+    setCatalogLoading(true);
+    setQuestionBankError(null);
     fetchQuestionBank()
       .then((catalog) => {
         if (active) {
@@ -49,9 +52,8 @@ export default function TestSeriesScreen({
           setQuestionBankQuestions(catalog.questions);
         }
       })
-      .catch((error) => {
-        console.error('Unable to load the database catalog for the test screen.', error);
-        if (active) setQuestionBankError(error);
+      .catch(() => {
+        if (active) setQuestionBankError(true);
       })
       .finally(() => {
         if (active) setCatalogLoading(false);
@@ -59,7 +61,7 @@ export default function TestSeriesScreen({
     return () => {
       active = false;
     };
-  }, []);
+  }, [catalogReloadKey]);
 
   useEffect(() => {
     const intervalId = setInterval(() => setAvailabilityTime(Date.now()), 15000);
@@ -127,9 +129,19 @@ export default function TestSeriesScreen({
         </View>
 
         {catalogLoading ? null : questionBankError ? (
-          <Text accessibilityRole="alert" style={styles.customTestsError}>
-            Content could not be loaded: {questionBankError.message}
-          </Text>
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateTitle}>
+              {isMcqHome ? 'MCQ products are temporarily unavailable' : 'Tests are temporarily unavailable'}
+            </Text>
+            <Text style={styles.emptyStateMessage}>Please try again in a moment.</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setCatalogReloadKey((key) => key + 1)}
+              style={styles.retryButton}
+            >
+              <Text style={styles.retryButtonText}>Try Again</Text>
+            </Pressable>
+          </View>
         ) : isMcqHome && questionBankProducts.length ? (
           questionBankProducts.map((product) => {
             const questionCount = questionBankQuestions.filter((question) =>
@@ -177,7 +189,10 @@ export default function TestSeriesScreen({
             );
           })
         ) : isMcqHome ? (
-          <Text style={styles.customTestsError}>No active products are available in the database.</Text>
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateTitle}>Coming Soon</Text>
+            <Text style={styles.emptyStateMessage}>Paid or free MCQ products will appear here when available.</Text>
+          </View>
         ) : currentTests.length > 0 ? (
           <View style={styles.customTestsSection}>
             <Text style={styles.customTestsHeading}>Available Tests</Text>
@@ -290,6 +305,36 @@ const styles = StyleSheet.create({
     color: '#A33B3B',
     fontFamily: typography.fontFamily.regular,
     marginTop: 12,
+  },
+  emptyState: {
+    alignItems: 'center',
+    marginTop: 56,
+    paddingHorizontal: 20,
+  },
+  emptyStateTitle: {
+    color: NAVY,
+    fontSize: 24,
+    fontFamily: typography.fontFamily.bold,
+    textAlign: 'center',
+  },
+  emptyStateMessage: {
+    color: BLUE_TEXT,
+    fontSize: 16,
+    lineHeight: 23,
+    fontFamily: typography.fontFamily.regular,
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  retryButtonText: {
+    color: NAVY,
+    fontSize: 15,
+    fontFamily: typography.fontFamily.semiBold,
+    textDecorationLine: 'underline',
   },
   cardDisabled: {
     opacity: 0.55,

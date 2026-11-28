@@ -33,6 +33,7 @@ function GlassField({ children, style }) {
 export default function ProfileSetupScreen({ onBack, onComplete }) {
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [state, setState] = useState('');
   const [batchYear, setBatchYear] = useState(() => String(new Date().getFullYear()));
   const [openDropdown, setOpenDropdown] = useState(null);
@@ -61,7 +62,12 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
     Keyboard.dismiss();
     setIsSaving(true);
     try {
-      await onComplete?.({ name: name.trim(), state, batchYear });
+      await onComplete?.({
+        name: name.trim(),
+        email: email.trim() || undefined,
+        state,
+        batchYear,
+      });
     } catch (error) {
       setErrorDialog({ title: 'Unable to save profile', message: error.message });
     } finally {
@@ -99,6 +105,23 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
               selectionColor="#009DC5"
               style={styles.input}
               value={name}
+            />
+          </GlassField>
+
+          <Text style={styles.label}>Email (optional)</Text>
+          <GlassField style={styles.fieldGap}>
+            <TextInput
+              accessibilityLabel="Email (optional)"
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              maxLength={254}
+              onChangeText={setEmail}
+              returnKeyType="done"
+              selectionColor="#009DC5"
+              style={styles.input}
+              textContentType="emailAddress"
+              value={email}
             />
           </GlassField>
 

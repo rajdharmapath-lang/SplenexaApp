@@ -17,7 +17,7 @@ import typography from '../../theme/typography';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 
-export default function DailyQuestionScreen({ question, initialAnswer, onAnswer, onBack, error }) {
+export default function DailyQuestionScreen({ question, initialAnswer, onAnswer, onBack }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [selectedAnswer, setSelectedAnswer] = useState(initialAnswer ?? null);
@@ -52,9 +52,9 @@ export default function DailyQuestionScreen({ question, initialAnswer, onAnswer,
             <View style={styles.headerSpacer} />
           </View>
           <GlassCard {...glassCardEffects} radius={22} contentStyle={styles.subjectCard}>
-            <Text style={styles.sectionHeading}>Question unavailable</Text>
+            <Text style={styles.sectionHeading}>Coming soon</Text>
             <Text style={styles.explanationText}>
-              {error || 'No active questions are available in the database yet.'}
+              A daily question will appear here when one is available.
             </Text>
           </GlassCard>
         </View>

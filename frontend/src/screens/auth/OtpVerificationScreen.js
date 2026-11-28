@@ -22,6 +22,12 @@ const OTP_LENGTH = 6;
 const RESEND_DELAY = 60;
 const NAVY = '#100568';
 
+function formatCountdown(secondsRemaining) {
+  const minutes = Math.floor(secondsRemaining / 60);
+  const seconds = secondsRemaining % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
 export default function OtpVerificationScreen({
   phoneNumber = '',
   onBack,
@@ -197,20 +203,24 @@ export default function OtpVerificationScreen({
           </View>
 
           <View style={styles.resendRow}>
-            <Text style={styles.countdown}>
-              Resend OTP  0:{String(countdown).padStart(2, '0')}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: countdown > 0 || isResending }}
-              disabled={countdown > 0 || isResending}
-              onPress={handleResend}
-              style={styles.resendButton}
-            >
-              <Text style={[styles.resendText, (countdown > 0 || isResending) && styles.resendDisabled]}>
-                {isResending ? 'Sending…' : 'Resend'}
+            {countdown > 0 ? (
+              <Text style={styles.countdown}>
+                Resend available in {formatCountdown(countdown)}
               </Text>
-            </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Resend verification code"
+                accessibilityState={{ disabled: isResending }}
+                disabled={isResending}
+                onPress={handleResend}
+                style={styles.resendButton}
+              >
+                <Text style={[styles.resendText, isResending && styles.resendDisabled]}>
+                  {isResending ? 'Sending…' : 'Resend OTP'}
+                </Text>
+              </Pressable>
+            )}
           </View>
 
           <Pressable
