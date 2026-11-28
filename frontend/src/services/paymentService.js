@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
+import { TurboModuleRegistry } from 'react-native';
 import RazorpayCheckout from 'react-native-razorpay';
 
 const SESSION_KEY = 'splenexa_session_token';
@@ -97,6 +98,14 @@ export async function fetchUserEntitlements() {
 export async function processFeePlanPayment({ feePlanId, durationMonths, planName }) {
   const token = await SecureStore.getItemAsync(SESSION_KEY);
   if (!token) throw new Error('Sign in before purchasing a fee plan.');
+  const nativeCheckout = TurboModuleRegistry.get('RNRazorpayCheckout');
+  if (!nativeCheckout || typeof nativeCheckout.open !== 'function') {
+    return {
+      success: false,
+      cancelled: false,
+      reason: 'Secure checkout is unavailable in this app build. Install the latest app update and try again.',
+    };
+  }
 
   const order = await request('/api/payments/create-order', {
     method: 'POST',
@@ -117,16 +126,12 @@ export async function processFeePlanPayment({ feePlanId, durationMonths, planNam
     });
   } catch (error) {
     const cancelled = error?.code === 0 || error?.code === 'payment_cancelled';
-    if (!cancelled) {
-      console.error('[payment] Razorpay checkout failed', {
-        code: error?.code,
-        message: error?.message || error?.description || String(error),
-      });
-    }
     return {
       success: false,
       cancelled,
-      reason: error?.description || error?.message || 'Payment was not completed.',
+      reason: cancelled
+        ? 'Payment was cancelled. You can try again when you are ready.'
+        : 'Payment could not be completed. Please try again.',
     };
   }
 
