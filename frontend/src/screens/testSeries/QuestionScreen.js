@@ -29,6 +29,16 @@ function formatTime(seconds) {
   return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
+function formatTimeSpent(totalSeconds) {
+  const elapsed = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(elapsed / 3600);
+  const minutes = Math.floor((elapsed % 3600) / 60);
+  const seconds = elapsed % 60;
+  if (hours) return `${hours}h ${minutes}m ${seconds}s`;
+  if (minutes) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
 function AnswerOption({ label, text, state, onPress }) {
   const isCorrect = state === 'correct';
   const isIncorrect = state === 'incorrect';
@@ -118,10 +128,12 @@ export default function QuestionScreen({
   bookmarkedKeys = [],
   bookmarkKeyPrefix = '',
   onToggleBookmark,
+  allowBookmark = false,
   questions = [],
   reviewEnabled = true,
   revealAnswersImmediately = false,
   revealAnswersAfterCompletion = false,
+  includeQuestionReviewOnFinish = false,
   durationMinutes,
   marksPerQuestion = 1,
   negativeMarking = 0,
@@ -150,7 +162,7 @@ export default function QuestionScreen({
   const selectedOption = answers[questionIndex] ?? null;
   const submitted = Boolean(question) && selectedOption !== null &&
     (onFinish
-      ? revealAnswersImmediately || (revealAnswersAfterCompletion && answers.every((answer) => answer !== null))
+      ? revealAnswersImmediately
       : reviewEnabled || answers.every((answer) => answer !== null));
   const attemptedCount = answers.filter((answer) => answer !== null).length;
   const imageAspectRatio = question?.imageAspectRatio || 1.5;
@@ -163,8 +175,13 @@ export default function QuestionScreen({
 
   useEffect(() => {
     if (!timeLimitSeconds) return undefined;
+    const updateTimeRemaining = () => {
+      const elapsedSeconds = Math.floor((Date.now() - startedAtRef.current) / 1000);
+      setTimeRemaining(Math.max(timeLimitSeconds - elapsedSeconds, 0));
+    };
+    updateTimeRemaining();
     const timer = setInterval(() => {
-      setTimeRemaining((remaining) => Math.max(remaining - 1, 0));
+      updateTimeRemaining();
     }, 1000);
     return () => clearInterval(timer);
   }, [timeLimitSeconds]);
@@ -202,12 +219,10 @@ export default function QuestionScreen({
     const totalMarks = questions.filter((item) => Number.isInteger(item.answer)).length * pointsPerQuestion;
     const accuracy = scoredAttempted ? (correct / scoredAttempted) * 100 : 0;
     const percentage = totalMarks ? (score / totalMarks) * 100 : 0;
-    const elapsedSeconds = timeLimitSeconds
-      ? timeLimitSeconds - timeRemaining
-      : Math.floor((Date.now() - startedAtRef.current) / 1000);
-    const elapsedMinutes = Math.floor(elapsedSeconds / 60);
-    const hours = Math.floor(elapsedMinutes / 60);
-    const minutes = elapsedMinutes % 60;
+    const elapsedSeconds = Math.floor((Date.now() - startedAtRef.current) / 1000);
+    const timeSpentSeconds = isConfiguredTimeLimit
+      ? Math.min(elapsedSeconds, timeLimitSeconds)
+      : elapsedSeconds;
 
     setActivePanel(null);
     onFinish?.({
@@ -219,7 +234,7 @@ export default function QuestionScreen({
       rank: null,
       accuracy: `${accuracy.toFixed(1)}%`,
       percentage: `${percentage.toFixed(1)}%`,
-      timeSpent: `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m`,
+      timeSpent: formatTimeSpent(timeSpentSeconds),
       correct,
       incorrect,
       unscored,
@@ -227,6 +242,29 @@ export default function QuestionScreen({
       isEvaluated: true,
       subjects: [],
       leaderboard: [],
+      ...(revealAnswersAfterCompletion || includeQuestionReviewOnFinish
+        ? {
+          questionReview: answers.flatMap((answer, index) => {
+            const reviewedQuestion = questions[index];
+            if (answer === null || !Number.isInteger(reviewedQuestion.answer)) {
+              return [];
+            }
+            return [{
+              id: reviewedQuestion.id ?? index,
+              questionNumber: index + 1,
+              question: reviewedQuestion.text,
+              selectedAnswerIndex: answer,
+              correctAnswerIndex: reviewedQuestion.answer,
+              selectedAnswer: reviewedQuestion.options[answer],
+              correctAnswer: reviewedQuestion.options[reviewedQuestion.answer],
+              isCorrect: answer === reviewedQuestion.answer,
+              explanation: reviewedQuestion.explanation,
+              explanationHtml: reviewedQuestion.explanationHtml,
+              explanationImage: reviewedQuestion.explanationImage,
+            }];
+          }),
+        }
+        : {}),
     });
   }
 
@@ -309,20 +347,22 @@ export default function QuestionScreen({
             <Feather name="menu" size={22} color="#10166B" />
           </Pressable>
           <Text numberOfLines={1} style={styles.headerTitle}>{title}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark question'}
-            accessibilityState={{ selected: isBookmarked }}
-            onPress={() => onToggleBookmark?.(question, isBookmarked)}
-            style={styles.headerButton}
-          >
-            <Feather
-              name="bookmark"
-              size={22}
-              color={isBookmarked ? '#00AFC4' : '#10166B'}
-              fill={isBookmarked ? '#00AFC4' : 'transparent'}
-            />
-          </Pressable>
+          {allowBookmark ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark question'}
+              accessibilityState={{ selected: isBookmarked }}
+              onPress={() => onToggleBookmark?.(question, isBookmarked)}
+              style={styles.headerButton}
+            >
+              <Feather
+                name="bookmark"
+                size={22}
+                color={isBookmarked ? '#00AFC4' : '#10166B'}
+                fill={isBookmarked ? '#00AFC4' : 'transparent'}
+              />
+            </Pressable>
+          ) : <View style={styles.headerButton} />}
         </View>
 
         <GlassCard
@@ -368,7 +408,12 @@ export default function QuestionScreen({
             style={styles.questionCard}
             contentStyle={styles.questionCardContent}
           >
-            <Text style={styles.questionText}>{question.text}</Text>
+            <RichExplanation
+              html={question.questionHtml}
+              fallback={question.text}
+              textStyle={styles.questionText}
+              inlineBlocks
+            />
             {question.difficulty || question.tags?.length ? (
               <Text style={styles.questionMetadata}>
                 {[question.difficulty, ...(question.tags || [])].filter(Boolean).join(' · ')}
@@ -711,14 +756,18 @@ export default function QuestionScreen({
           accessibilityRole="button"
           accessibilityLabel={
             isLastQuestion && onFinish
-              ? 'Open test actions'
+              ? selectedOption !== null ? 'Finish test' : 'Open test actions'
               : isLastQuestion
                 ? 'Restart questions'
                 : 'Next question'
           }
           onPress={() => {
             if (isLastQuestion && onFinish) {
-              setActivePanel('menu');
+              if (selectedOption !== null) {
+                finishTest();
+              } else {
+                setActivePanel('menu');
+              }
               return;
             }
             changeQuestion((questionIndex + 1) % questions.length);
@@ -733,7 +782,11 @@ export default function QuestionScreen({
             style={styles.footerNextGradient}
           />
           <Text style={styles.footerNextText}>
-            {isLastQuestion ? (onFinish ? 'Test options' : 'Restart') : 'Next'}
+            {isLastQuestion
+              ? onFinish
+                ? selectedOption !== null ? 'Finish Test' : 'Test options'
+                : 'Restart'
+              : 'Next'}
           </Text>
           <Feather name="arrow-right" size={20} color="#FFFFFF" />
         </Pressable>

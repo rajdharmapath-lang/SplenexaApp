@@ -79,12 +79,6 @@ export default function TestSeriesScreen({
     return '';
   }
 
-  const currentTests = questionBankTests.filter((test) => {
-    if (!test.endDateTimeEnabled || !test.endAt) return true;
-    const endTime = new Date(test.endAt).getTime();
-    return !Number.isFinite(endTime) || endTime > availabilityTime;
-  });
-
   function getTestQuestionCount(test) {
     const subject = questionBankSubjects.find((item) => String(item.id) === String(test.subjectId));
     if (!subject) return 0;
@@ -144,6 +138,7 @@ export default function TestSeriesScreen({
           </View>
         ) : isMcqHome && questionBankProducts.length ? (
           questionBankProducts.map((product) => {
+            const isPaid = String(product.accessType || '').toLowerCase() === 'paid';
             const questionCount = questionBankQuestions.filter((question) =>
               String(question.productId) === String(product.id) &&
               String(question.status || 'Active').toLowerCase() === 'active',
@@ -153,7 +148,7 @@ export default function TestSeriesScreen({
                 key={product.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${product.name}. ${product.hasAccess
-                  ? product.description || 'Product'
+                  ? `${product.description || 'Product'}${isPaid ? '. Paid plan unlocked' : ''}`
                   : 'Upgrade your plan to access this product'}`}
                 onPress={() => onOpenProduct?.(product)}
                 style={styles.cardGap}
@@ -181,7 +176,11 @@ export default function TestSeriesScreen({
                       end={{ x: 1, y: 1 }}
                       style={styles.arrow}
                     >
-                      <Feather name={product.hasAccess ? 'arrow-right' : 'lock'} size={22} color="#FFFFFF" />
+                      <Feather
+                        name={isPaid ? (product.hasAccess ? 'unlock' : 'lock') : 'arrow-right'}
+                        size={22}
+                        color="#FFFFFF"
+                      />
                     </LinearGradient>
                   </GlassCard>
                 )}
@@ -193,11 +192,16 @@ export default function TestSeriesScreen({
             <Text style={styles.emptyStateTitle}>Coming Soon</Text>
             <Text style={styles.emptyStateMessage}>Paid or free MCQ products will appear here when available.</Text>
           </View>
-        ) : currentTests.length > 0 ? (
+        ) : questionBankTests.length > 0 ? (
           <View style={styles.customTestsSection}>
             <Text style={styles.customTestsHeading}>Available Tests</Text>
-            {currentTests.map((test) => {
+            {questionBankTests.map((test) => {
               const availability = getTestAvailability(test);
+              const isUpcoming = Boolean(
+                test.startDateTimeEnabled &&
+                test.startAt &&
+                new Date(test.startAt).getTime() > availabilityTime,
+              );
               const product = questionBankProducts.find((item) => String(item.id) === String(test.productId));
               const subtitle = [
                 product?.name,
@@ -209,10 +213,10 @@ export default function TestSeriesScreen({
                   key={test.id}
                   accessibilityRole="button"
                   accessibilityLabel={`${test.title}. ${subtitle}`}
-                  accessibilityState={{ disabled: Boolean(availability) }}
-                  disabled={Boolean(availability)}
+                  accessibilityState={{ disabled: isUpcoming }}
+                  disabled={isUpcoming}
                   onPress={() => onOpenQuestionBankTest?.(test)}
-                  style={[styles.cardGap, availability && styles.cardDisabled]}
+                  style={[styles.cardGap, isUpcoming && styles.cardDisabled]}
                 >
                   {({ pressed }) => (
                     <GlassCard

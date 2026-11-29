@@ -123,6 +123,7 @@ export default function MainTabs({
   const [videoTopicReturnScreen, setVideoTopicReturnScreen] = useState('videos');
   const [questionTitle, setQuestionTitle] = useState('');
   const [questionReturnScreen, setQuestionReturnScreen] = useState('testSeries');
+  const [questionBackScreen, setQuestionBackScreen] = useState('testSeriesTests');
   const [questionTestKey, setQuestionTestKey] = useState('');
   const [questionConfig, setQuestionConfig] = useState(null);
   const [selectedQBankProductId, setSelectedQBankProductId] = useState(null);
@@ -681,10 +682,6 @@ export default function MainTabs({
     onAllowed();
   };
 
-  const openProtectedLibrary = (screen, productId, productName, returnScreen = activeScreen) => {
-    openProductIfEntitled(productId, productName, () => openLibrary(screen, returnScreen));
-  };
-
   const handlePurchaseComplete = (entitlement) => {
     const purchasedProductIds = Array.isArray(entitlement?.productIds)
       ? entitlement.productIds.filter((productId) => typeof productId === 'string')
@@ -891,6 +888,23 @@ export default function MainTabs({
     setActiveScreen('preview');
   };
 
+  const isProductUnlocked = (productId) =>
+    entitlementsLoaded &&
+    !entitlementsLoadError &&
+    entitledProductIds.has(productId);
+
+  const openResourceSubject = (subject, productId, productName, onOpen) => {
+    const open = () => {
+      recordLearningActivity();
+      onOpen();
+    };
+    if (String(subject.accessType || 'Paid').toLowerCase() === 'free') {
+      open();
+      return;
+    }
+    openProductIfEntitled(productId, productName, open);
+  };
+
   const openQuestion = async (title, returnScreen, options = {}) => {
     const isTest = [
       'grandTest',
@@ -965,16 +979,134 @@ export default function MainTabs({
       if (!product) {
         throw new Error('The product for this test is no longer available.');
       }
+      if (!attemptHistoryLoaded || attemptHistoryLoadError) {
+        showAppAlert(
+          'Attempt history unavailable',
+          'The app could not check for a previous result. Please restart the app and try again.',
+        );
+        return;
+      }
+
+      const testKey = `questionBankTest:${test.id}`;
+      const previousAttempt = attemptHistoryRef.current.find((attempt) => attempt.key === testKey);
+      const now = Date.now();
+      const startTime = test.startDateTimeEnabled ? Date.parse(test.startAt || '') : null;
+      const endTime = test.endDateTimeEnabled ? Date.parse(test.endAt || '') : null;
+      if (
+        (test.startDateTimeEnabled && !Number.isFinite(startTime)) ||
+        (test.endDateTimeEnabled && !Number.isFinite(endTime))
+      ) {
+        throw new Error('This test schedule is invalid. Please contact the administrator.');
+      }
+
+      const outsideSchedule =
+        (test.startDateTimeEnabled && now < startTime) ||
+        (test.endDateTimeEnabled && now >= endTime);
+      if (outsideSchedule) {
+        if (previousAttempt?.status === 'completed') {
+          const savedResult = previousAttempt.result;
+          if (
+            typeof savedResult?.score !== 'number' &&
+            typeof previousAttempt.score !== 'number'
+          ) {
+            throw new Error('This test is outside its scheduled time and the previous result is unavailable.');
+          }
+          const totalQuestions = Number(previousAttempt.totalQuestions ?? previousAttempt.total ?? test.totalQuestions) || 0;
+          const marksPerQuestion = test.marksEnabled ? Number(test.marksPerQuestion) || 0 : 1;
+          const fallbackResult = {
+            testTitle: previousAttempt.title || test.title,
+            subtitle: 'Previous attempt result',
+            score: Number(previousAttempt.score) || 0,
+            total: Number(previousAttempt.totalMarks) ||
+              totalQuestions * marksPerQuestion,
+            totalQuestions,
+            rank: null,
+            accuracy: previousAttempt.accuracy || 'Not recorded',
+            percentage: previousAttempt.percentage || 'Not recorded',
+            timeSpent: previousAttempt.timeSpent || 'Not recorded',
+            correct: previousAttempt.correct ?? 'Not recorded',
+            incorrect: previousAttempt.incorrect ?? 'Not recorded',
+            unscored: previousAttempt.unscored ?? 'Not recorded',
+            unanswered: previousAttempt.unanswered ?? 'Not recorded',
+            isEvaluated: true,
+            subjects: [],
+            leaderboard: [],
+          };
+          const savedReviewAnswers = savedResult?.questionReviewAnswers;
+          let questionReview = Array.isArray(savedResult?.questionReview)
+            ? savedResult.questionReview
+            : undefined;
+          let questionReviewUnavailable = !questionReview &&
+            !Array.isArray(savedReviewAnswers);
+          if (!questionReview && Array.isArray(savedReviewAnswers)) {
+            const questionsById = new Map(
+              catalog.questions.map((question) => [String(question.id), question]),
+            );
+            questionReview = savedReviewAnswers.flatMap((answer) => {
+              const sourceQuestion = questionsById.get(String(answer.id));
+              if (!sourceQuestion) return [];
+              const question = toQuestion(sourceQuestion);
+              const selectedAnswerIndex = Number(answer.selectedAnswerIndex);
+              const correctAnswerIndex = Number(answer.correctAnswerIndex);
+              if (
+                !Number.isInteger(selectedAnswerIndex) ||
+                !Number.isInteger(correctAnswerIndex) ||
+                selectedAnswerIndex < 0 ||
+                selectedAnswerIndex >= question.options.length ||
+                correctAnswerIndex < 0 ||
+                correctAnswerIndex >= question.options.length
+              ) {
+                return [];
+              }
+              return [{
+                id: answer.id,
+                questionNumber: answer.questionNumber,
+                question: question.text,
+                selectedAnswer: question.options[selectedAnswerIndex],
+                correctAnswer: question.options[correctAnswerIndex],
+                isCorrect: selectedAnswerIndex === correctAnswerIndex,
+                explanation: question.explanation,
+                explanationHtml: question.explanationHtml,
+                explanationImage: question.explanationImage,
+              }];
+            });
+            questionReviewUnavailable = questionReview.length !== savedReviewAnswers.length;
+          }
+          const resultForDisplay = {
+            ...fallbackResult,
+            ...(savedResult || {}),
+            subtitle: savedResult?.subtitle || fallbackResult.subtitle,
+            rank: savedResult?.rank ?? null,
+            correct: savedResult?.correct ?? fallbackResult.correct,
+            incorrect: savedResult?.incorrect ?? fallbackResult.incorrect,
+            unscored: savedResult?.unscored ?? fallbackResult.unscored,
+            unanswered: savedResult?.unanswered ?? fallbackResult.unanswered,
+            subjects: Array.isArray(savedResult?.subjects) ? savedResult.subjects : [],
+            leaderboard: Array.isArray(savedResult?.leaderboard) ? savedResult.leaderboard : [],
+            questionReview,
+            questionReviewUnavailable,
+          };
+          setQuestionBackScreen(activeScreen);
+          setQuestionReturnScreen('questionBankTest');
+          setQuestionTestKey(testKey);
+          setQuestionTitle(test.title);
+          setResultTestTitle(test.title);
+          setResultData(resultForDisplay);
+          setActiveScreen('grandTestResult');
+          return;
+        }
+        showAppAlert(
+          'Test unavailable',
+          test.startDateTimeEnabled && now < startTime
+            ? 'This test is not available yet.'
+            : 'This test has ended and has no completed attempt to show.',
+        );
+        return;
+      }
+
       if (!product.hasAccess) {
         requestUpgrade(product.name);
         return;
-      }
-      const now = Date.now();
-      if (test.startDateTimeEnabled && new Date(test.startAt).getTime() > now) {
-        throw new Error('This test is not available yet.');
-      }
-      if (test.endDateTimeEnabled && new Date(test.endAt).getTime() <= now) {
-        throw new Error('This test has ended.');
       }
       const subject = catalog.subjects.find((item) => String(item.id) === String(test.subjectId));
       if (!subject) {
@@ -995,13 +1127,18 @@ export default function MainTabs({
         throw new Error('This test does not have any active questions yet.');
       }
 
+      setQuestionBackScreen(activeScreen);
       await openQuestion(test.title, 'questionBankTest', {
-        testKey: `questionBankTest:${test.id}`,
+        testKey,
         questionConfig: {
           questions: testQuestions.map(toQuestion),
           reviewEnabled: Boolean(product.isReviewEnabled),
           revealAnswersImmediately: Boolean(product.isReviewEnabled),
-          revealAnswersAfterCompletion: true,
+          revealAnswersAfterCompletion: !Boolean(product.isReviewEnabled),
+          includeQuestionReviewOnFinish: Boolean(
+            (test.startDateTimeEnabled && test.startAt) ||
+            (test.endDateTimeEnabled && test.endAt)
+          ),
           durationMinutes: test.durationEnabled ? test.durationMinutes : null,
           marksPerQuestion: test.marksEnabled ? Number(test.marksPerQuestion) || 0 : 1,
           negativeMarking: test.negativeMarkingEnabled ? Number(test.negativeMarking) || 0 : 0,
@@ -1077,6 +1214,35 @@ export default function MainTabs({
   const finishTest = async (evaluatedResult) => {
     const testKey = questionTestKey || `${questionReturnScreen}:${questionTitle}`;
     const existing = attemptHistoryRef.current.find((item) => item.key === testKey);
+    const savedResult = {
+      testTitle: questionTitle,
+      subtitle: evaluatedResult.subtitle,
+      score: evaluatedResult.score,
+      total: evaluatedResult.total,
+      totalQuestions: evaluatedResult.totalQuestions ?? evaluatedResult.total,
+      rank: evaluatedResult.rank ?? null,
+      accuracy: evaluatedResult.accuracy,
+      percentage: evaluatedResult.percentage,
+      timeSpent: evaluatedResult.timeSpent,
+      correct: evaluatedResult.correct,
+      incorrect: evaluatedResult.incorrect,
+      unscored: evaluatedResult.unscored,
+      unanswered: evaluatedResult.unanswered,
+      isEvaluated: true,
+      subjects: [],
+      leaderboard: [],
+      ...(questionConfig?.includeQuestionReviewOnFinish &&
+      Array.isArray(evaluatedResult.questionReview)
+        ? {
+          questionReviewAnswers: evaluatedResult.questionReview.map((answer) => ({
+            id: String(answer.id),
+            questionNumber: answer.questionNumber,
+            selectedAnswerIndex: answer.selectedAnswerIndex,
+            correctAnswerIndex: answer.correctAnswerIndex,
+          })),
+        }
+        : {}),
+    };
     const completedAttempt = {
       ...existing,
       key: testKey,
@@ -1086,9 +1252,12 @@ export default function MainTabs({
       attempted: (evaluatedResult.totalQuestions ?? evaluatedResult.total) - evaluatedResult.unanswered,
       total: evaluatedResult.totalQuestions ?? evaluatedResult.total,
       score: evaluatedResult.score,
+      totalMarks: evaluatedResult.total,
+      totalQuestions: evaluatedResult.totalQuestions ?? evaluatedResult.total,
       accuracy: evaluatedResult.accuracy,
       percentage: evaluatedResult.percentage,
       timeSpent: evaluatedResult.timeSpent,
+      result: savedResult,
       startedAt: existing?.startedAt ?? new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -1182,7 +1351,7 @@ export default function MainTabs({
       setSelectedQBankProductId(null);
       setActiveScreen('testSeries');
     } else if (tab === 'videos') {
-      openProtectedLibrary('videos', 'video-library', 'Videos');
+      openLibrary('videos');
     } else if (tab === 'profile') {
       setActiveScreen(tab);
     } else if (tab === 'notifications') {
@@ -1222,7 +1391,9 @@ export default function MainTabs({
     return withAppAlert(
       <QuestionScreen
         title={questionTitle}
-        onBack={() => setActiveScreen(questionReturnScreen)}
+        onBack={() => setActiveScreen(
+          questionReturnScreen === 'questionBankTest' ? questionBackScreen : questionReturnScreen,
+        )}
         onCancel={cancelTest}
         onProgressChange={updateQuestionProgress}
         bookmarkedKeys={bookmarks.map((bookmark) => bookmark.identity)}
@@ -1232,6 +1403,7 @@ export default function MainTabs({
         reviewEnabled={questionConfig?.reviewEnabled}
         revealAnswersImmediately={questionConfig?.revealAnswersImmediately}
         revealAnswersAfterCompletion={questionConfig?.revealAnswersAfterCompletion}
+        includeQuestionReviewOnFinish={questionConfig?.includeQuestionReviewOnFinish}
         durationMinutes={questionConfig?.durationMinutes}
         marksPerQuestion={questionConfig?.marksPerQuestion}
         negativeMarking={questionConfig?.negativeMarking}
@@ -1253,7 +1425,9 @@ export default function MainTabs({
         result={resultData ?? undefined}
         testTitle={resultTestTitle}
         userName={userName}
-        onBack={() => setActiveScreen(questionReturnScreen === 'questionBankTest' ? 'testSeriesTests' : 'grandTest')}
+        onBack={() => setActiveScreen(
+          questionReturnScreen === 'questionBankTest' ? questionBackScreen : 'grandTest',
+        )}
         onReviewQuestions={() => setActiveScreen('question')}
       />
     );
@@ -1329,6 +1503,7 @@ export default function MainTabs({
     return withAppAlert(
       <QBankScreen
         initialProductId={selectedQBankProductId}
+        userName={userName}
         onBack={() => {
           setSelectedQBankProductId(null);
           setActiveScreen(libraryReturnScreen);
@@ -1336,6 +1511,7 @@ export default function MainTabs({
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         onRequestUpgrade={requestUpgrade}
+        onOpenQuestionBankTest={openQuestionBankTest}
         bookmarkedKeys={bookmarks.map((bookmark) => bookmark.identity)}
         onToggleBookmark={toggleQuestionBookmark}
       />,
@@ -1348,9 +1524,10 @@ export default function MainTabs({
         onBack={() => setActiveScreen(libraryReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
+        hasProductAccess={isProductUnlocked('image-based-test')}
         onOpenSubject={(subject) => {
-          recordLearningActivity();
-          openPreview(subject, 'Image Bank', 'imageBank');
+          openResourceSubject(subject, 'image-based-test', 'Image Bank', () =>
+            openPreview(subject, 'Image Bank', 'imageBank'));
         }}
       />,
     );
@@ -1362,9 +1539,10 @@ export default function MainTabs({
         onBack={() => setActiveScreen(libraryReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
+        hasProductAccess={isProductUnlocked('pdf-library')}
         onOpenSubject={(subject) => {
-          recordLearningActivity();
-          openPreview(subject, 'PDF Library', 'pdfLibrary');
+          openResourceSubject(subject, 'pdf-library', 'PDF Library', () =>
+            openPreview(subject, 'PDF Library', 'pdfLibrary'));
         }}
       />,
     );
@@ -1391,10 +1569,10 @@ export default function MainTabs({
         onBack={() => setActiveScreen(videoTopicReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
-        onPlay={(video) => {
-          recordLearningActivity();
-          openPreview(video, `${videoSubjectTitle} Videos`, 'videoTopic');
-        }}
+        hasProductAccess={isProductUnlocked('video-library')}
+        onPlay={(video) =>
+          openResourceSubject(video, 'video-library', 'Videos', () =>
+            openPreview(video, `${videoSubjectTitle} Videos`, 'videoTopic'))}
       />,
     );
   }
@@ -1477,18 +1655,18 @@ export default function MainTabs({
   }
 
   if (activeScreen === 'testSeries') {
-    return (
+    return withAppAlert(
       <TestSeriesScreen
         activeTab="testSeries"
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         onOpenProduct={openQuestionBankProduct}
-      />
+      />,
     );
   }
 
   if (activeScreen === 'testSeriesTests') {
-    return (
+    return withAppAlert(
       <TestSeriesScreen
         activeTab="testSeries"
         view="tests"
@@ -1496,7 +1674,7 @@ export default function MainTabs({
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         onOpenQuestionBankTest={openQuestionBankTest}
-      />
+      />,
     );
   }
 
@@ -1530,14 +1708,11 @@ export default function MainTabs({
       onNavigate={onNavigate}
       onNotificationPress={onNotificationPress}
       onAnswerQuestion={openDailyQuestion}
-      onOpenPreviousVideo={() => {
-        openProductIfEntitled('video-library', 'Videos', () => {
-          recordLearningActivity();
-          openPreview('Previous Video', 'Previous Video', 'home');
-        });
-      }}
-      onOpenPdf={() => openProtectedLibrary('pdfLibrary', 'pdf-library', 'PDF Library', 'home')}
-      onOpenImageBank={() => openProtectedLibrary('imageBank', 'image-based-test', 'Image Bank', 'home')}
+      onOpenPreviousVideo={(video) =>
+        openResourceSubject(video, 'video-library', 'Videos', () =>
+          openPreview(video, 'Previous Video', 'home'))}
+      onOpenPdf={() => openLibrary('pdfLibrary', 'home')}
+      onOpenImageBank={() => openLibrary('imageBank', 'home')}
       onOpenPlans={() => openCheckout('home')}
     />,
   );

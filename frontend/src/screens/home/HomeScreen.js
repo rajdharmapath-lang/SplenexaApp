@@ -252,6 +252,7 @@ export default function HomeScreen({
   todayQuestionSubject = '',
   todayQuestionAvailable = false,
   previousVideoTitle = 'Previous Video',
+  previousVideoAccessType = 'Paid',
   videoProgress = 0.55,
   thumbnail = require('../../assets/images/home-video-thumbnail.png'),
   activeTab = 'home',
@@ -388,7 +389,10 @@ export default function HomeScreen({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open ${previousVideoTitle}`}
-          onPress={onOpenPreviousVideo}
+          onPress={() => onOpenPreviousVideo?.({
+            title: previousVideoTitle,
+            accessType: previousVideoAccessType,
+          })}
           style={({ pressed }) => [styles.videoPressable, pressed && styles.cardPressed]}
         >
           <GlassCard {...glassCardEffects} contentStyle={styles.videoCardContent}>

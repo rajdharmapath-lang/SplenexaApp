@@ -52,15 +52,18 @@ function TypePill({ type }) {
   );
 }
 
-function VideoCard({ video, thumbnailWidth, onPlay }) {
+function VideoCard({ video, thumbnailWidth, hasProductAccess, onPlay }) {
   const doctor = video.doctor ?? { name: 'Splenexa Faculty', role: 'Anatomy' };
   const watchedPercent = Math.round(Math.max(0, Math.min(1, video.progress ?? 0)) * 100);
+  const isPaid = String(video.accessType || 'Paid').toLowerCase() !== 'free';
+  const isLocked = isPaid && !hasProductAccess;
 
   return (
     <Pressable
       onPress={() => onPlay?.(video)}
       accessibilityRole="button"
-      accessibilityLabel={`${video.title}, ${video.duration}, ${watchedPercent} percent watched`}
+      accessibilityLabel={`${video.title}, ${video.duration}, ${watchedPercent} percent watched${isPaid
+        ? `, ${isLocked ? 'locked' : 'unlocked'}` : ''}`}
       style={({ pressed }) => [styles.cardPressable, pressed && styles.cardPressed]}
     >
       <GlassCard
@@ -79,6 +82,15 @@ function VideoCard({ video, thumbnailWidth, onPlay }) {
               <Ionicons name="play" size={20} color={theme.navy} style={styles.playIcon} />
             </View>
           </View>
+          {isPaid ? (
+            <View style={styles.accessStatus}>
+              <Feather
+                name={isLocked ? 'lock' : 'unlock'}
+                size={15}
+                color={isLocked ? theme.muted : theme.teal}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.details}>
@@ -126,6 +138,7 @@ export default function AnatomyVideoCardScreen({
   onPlay,
   onNavigate,
   onNotificationPress,
+  hasProductAccess = false,
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -164,6 +177,7 @@ export default function AnatomyVideoCardScreen({
                 key={video.id}
                 video={video}
                 thumbnailWidth={thumbnailWidth}
+                hasProductAccess={hasProductAccess}
                 onPlay={onPlay}
               />
             ))}
@@ -239,6 +253,17 @@ const styles = StyleSheet.create({
   },
   thumbnailWrap: {
     position: 'relative',
+  },
+  accessStatus: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.82)',
   },
   thumbnail: {
     height: 108,

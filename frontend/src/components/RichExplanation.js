@@ -171,6 +171,50 @@ function renderInline(node, key) {
   );
 }
 
+function isParagraphNode(node) {
+  return node.type !== 'text' && (node.tag === 'div' || node.tag === 'p');
+}
+
+function isInlineFlowNode(node) {
+  if (node.type === 'text') return true;
+  if (node.tag === 'table' || node.tag === 'ul' || node.tag === 'ol' || node.tag === 'li') {
+    return false;
+  }
+  return node.children.every(isInlineFlowNode);
+}
+
+function needsParagraphSpace(previous, current) {
+  if (!isParagraphNode(previous) || !isParagraphNode(current)) return false;
+  const previousText = textContent(previous);
+  const currentText = textContent(current);
+  const nextText = currentText.trimStart();
+  return Boolean(
+    previousText.trim() &&
+    nextText &&
+    !/\s$/.test(previousText) &&
+    !/^\s/.test(currentText) &&
+    !/^[,.;:!?%)\]}]/.test(nextText),
+  );
+}
+
+function renderFlowNode(node, key) {
+  if (node.type === 'text') return node.value;
+  if (node.tag === 'br') return '\n';
+  if (node.tag === 'img' || node.tag === 'hr') return null;
+  return (
+    <Text key={key} style={node.style}>
+      {renderFlowChildren(node.children, key)}
+    </Text>
+  );
+}
+
+function renderFlowChildren(nodes, key) {
+  return nodes.flatMap((node, index) => [
+    index > 0 && needsParagraphSpace(nodes[index - 1], node) ? ' ' : null,
+    renderFlowNode(node, `${key}-${index}`),
+  ]);
+}
+
 function ExplanationTable({ table }) {
   if (!table.headers.length) return null;
   const columnCount = Math.max(
@@ -204,10 +248,38 @@ function ExplanationTable({ table }) {
   );
 }
 
-function renderBlock(node, key) {
+function renderInlineFlow(nodes, textStyle) {
+  const rendered = [];
+  let flowNodes = [];
+
+  function flushFlow() {
+    if (!flowNodes.length) return;
+    const key = `flow-${rendered.length}`;
+    rendered.push(
+      <Text key={key} style={[styles.paragraph, textStyle]}>
+        {renderFlowChildren(flowNodes, key)}
+      </Text>,
+    );
+    flowNodes = [];
+  }
+
+  nodes.forEach((node, index) => {
+    if (node.type === 'text' && !node.value.trim()) return;
+    if (isInlineFlowNode(node)) {
+      flowNodes.push(node);
+      return;
+    }
+    flushFlow();
+    rendered.push(renderBlock(node, `block-${index}`, textStyle));
+  });
+  flushFlow();
+  return rendered;
+}
+
+function renderBlock(node, key, textStyle) {
   if (node.type === 'text') {
     return node.value.trim() ? (
-      <Text key={key} style={styles.paragraph}>{node.value}</Text>
+      <Text key={key} style={[styles.paragraph, textStyle]}>{node.value}</Text>
     ) : null;
   }
   if (node.tag === 'table') {
@@ -222,7 +294,7 @@ function renderBlock(node, key) {
         {items.map((item, index) => (
           <View key={`${key}-${index}`} style={styles.listItem}>
             <Text style={styles.listMarker}>{node.tag === 'ol' ? `${index + 1}.` : '•'}</Text>
-            <Text style={[styles.paragraph, styles.listText, item.style]}>
+            <Text style={[styles.paragraph, textStyle, styles.listText, item.style]}>
               {item.children.map((child, childIndex) => renderInline(child, `${key}-${index}-${childIndex}`))}
             </Text>
           </View>
@@ -237,25 +309,27 @@ function renderBlock(node, key) {
   if (containsBlock) {
     return (
       <View key={key} style={styles.block}>
-        {node.children.map((child, index) => renderBlock(child, `${key}-${index}`))}
+        {node.children.map((child, index) => renderBlock(child, `${key}-${index}`, textStyle))}
       </View>
     );
   }
   return (
-    <Text key={key} style={[styles.paragraph, node.style]}>
+    <Text key={key} style={[styles.paragraph, textStyle, node.style]}>
       {node.children.map((child, index) => renderInline(child, `${key}-${index}`))}
     </Text>
   );
 }
 
-export default function RichExplanation({ html, fallback }) {
+export default function RichExplanation({ html, fallback, textStyle, inlineBlocks = false }) {
   const nodes = parseHtml(html);
   if (!nodes.length) {
-    return fallback ? <Text style={styles.paragraph}>{fallback}</Text> : null;
+    return fallback ? <Text style={[styles.paragraph, textStyle]}>{fallback}</Text> : null;
   }
   return (
     <View style={styles.content}>
-      {nodes.map((node, index) => renderBlock(node, `explanation-${index}`))}
+      {inlineBlocks
+        ? renderInlineFlow(nodes, textStyle)
+        : nodes.map((node, index) => renderBlock(node, `explanation-${index}`, textStyle))}
     </View>
   );
 }

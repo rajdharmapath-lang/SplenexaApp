@@ -1,4 +1,5 @@
 import {
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -13,6 +14,7 @@ import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import AppBackground from '../../components/AppBackground';
+import RichExplanation from '../../components/RichExplanation';
 import typography from '../../theme/typography';
 
 const PASS_MARK = 75;
@@ -203,12 +205,14 @@ export default function GrandTestResultScreen({
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const displayName = (userName ?? resultData.userName ?? 'Student').trim() || 'Student';
+  const displayName = [userName, resultData.userName]
+    .find((name) => typeof name === 'string' && name.trim())
+    ?.trim() || 'Student';
   const result = {
     ...SAMPLE_RESULT,
     ...resultData,
     testTitle: testTitle ?? resultData.testTitle ?? SAMPLE_RESULT.testTitle,
-    userName: displayName.startsWith('Dr.') ? displayName : `Dr. ${displayName}`,
+    userName: displayName,
   };
   const isSubjectWise = variant === 'subjectWise';
   const displayTopic = topicName ?? result.testTitle;
@@ -354,6 +358,69 @@ export default function GrandTestResultScreen({
             </View>
             <Text style={styles.summarySub}>Total {result.totalQuestions ?? result.total} questions</Text>
           </GlassCard>
+        ) : null}
+
+        {Array.isArray(result.questionReview) ? (
+          <>
+            <Text style={styles.section}>Answer Review</Text>
+            {result.questionReview.length ? result.questionReview.map((item, index) => (
+              <View
+                key={`${item.id}-${index}`}
+                style={[
+                  styles.answerReviewCard,
+                  item.isCorrect ? styles.answerReviewCorrect : styles.answerReviewIncorrect,
+                ]}
+              >
+                <View style={styles.answerReviewHeading}>
+                  <Text style={styles.answerReviewNumber}>Question {item.questionNumber}</Text>
+                  <Text
+                    style={[
+                      styles.answerReviewStatus,
+                      item.isCorrect ? styles.answerReviewCorrectText : styles.answerReviewIncorrectText,
+                    ]}
+                  >
+                    {item.isCorrect ? 'Correct' : 'Incorrect'}
+                  </Text>
+                </View>
+                <Text style={styles.answerReviewQuestion}>{item.question}</Text>
+                <Text style={[
+                  styles.answerReviewAnswer,
+                  item.isCorrect && styles.answerReviewCorrectText,
+                ]}>
+                  Your answer: {item.selectedAnswer}
+                </Text>
+                {!item.isCorrect ? (
+                  <>
+                    <Text style={styles.answerReviewCorrectAnswer}>
+                      Correct answer: {item.correctAnswer}
+                    </Text>
+                    {item.explanation || item.explanationHtml ? (
+                      <View style={styles.answerReviewExplanation}>
+                        <Text style={styles.answerReviewExplanationHeading}>Explanation</Text>
+                        <RichExplanation html={item.explanationHtml} fallback={item.explanation} />
+                        {item.explanationImage ? (
+                          <Image
+                            source={item.explanationImage}
+                            resizeMode="contain"
+                            style={styles.answerReviewImage}
+                            accessibilityLabel="Answer explanation"
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </>
+                ) : null}
+              </View>
+            )) : (
+              <Text style={styles.answerReviewEmpty}>No answered questions to review.</Text>
+            )}
+          </>
+        ) : null}
+
+        {result.questionReviewUnavailable ? (
+          <Text style={styles.answerReviewEmpty}>
+            Detailed answer review is unavailable for this saved attempt.
+          </Text>
         ) : null}
 
         {!isSubjectWise && !result.isEvaluated ? (
@@ -613,6 +680,84 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: theme.muted,
     marginTop: 8,
+  },
+  answerReviewCard: {
+    marginBottom: 10,
+    padding: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  answerReviewCorrect: {
+    backgroundColor: 'rgba(27,190,133,0.12)',
+    borderColor: 'rgba(27,160,120,0.35)',
+  },
+  answerReviewIncorrect: {
+    backgroundColor: 'rgba(235,78,87,0.08)',
+    borderColor: 'rgba(220,70,80,0.28)',
+  },
+  answerReviewHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  answerReviewNumber: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: 13,
+    color: theme.muted,
+  },
+  answerReviewStatus: {
+    fontFamily: typography.fontFamily.bold,
+    fontSize: 13,
+  },
+  answerReviewCorrectText: {
+    color: '#07835F',
+  },
+  answerReviewIncorrectText: {
+    color: '#C73540',
+  },
+  answerReviewQuestion: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: 16,
+    lineHeight: 23,
+    color: theme.navy,
+    marginBottom: 10,
+  },
+  answerReviewAnswer: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: 14,
+    lineHeight: 21,
+    color: '#C73540',
+  },
+  answerReviewCorrectAnswer: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: 14,
+    lineHeight: 21,
+    color: '#07835F',
+    marginTop: 4,
+  },
+  answerReviewExplanation: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(11,31,110,0.12)',
+  },
+  answerReviewExplanationHeading: {
+    fontFamily: typography.fontFamily.bold,
+    fontSize: 14,
+    color: theme.navy,
+    marginBottom: 4,
+  },
+  answerReviewImage: {
+    width: '100%',
+    height: 180,
+    marginTop: 8,
+  },
+  answerReviewEmpty: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: 14,
+    color: theme.muted,
+    marginBottom: 10,
   },
   subjectsCard: {
     paddingVertical: 14,

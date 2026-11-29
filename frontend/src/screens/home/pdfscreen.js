@@ -9,7 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
@@ -38,11 +38,14 @@ const PDF_SUBJECTS = [
   { name: 'Dermatology' },
 ];
 
-function PdfSubjectCard({ subject, width, onPress }) {
+function PdfSubjectCard({ subject, width, hasProductAccess, onPress }) {
+  const isPaid = String(subject.accessType || 'Paid').toLowerCase() !== 'free';
+  const isLocked = isPaid && !hasProductAccess;
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={subject.name}
+      accessibilityLabel={`${subject.name}${isPaid ? `, ${isLocked ? 'locked' : 'unlocked'}` : ''}`}
       onPress={() => onPress?.(subject)}
       style={({ pressed }) => [styles.subjectCardPressable, { width, opacity: pressed ? 0.9 : 1 }]}
     >
@@ -52,6 +55,15 @@ function PdfSubjectCard({ subject, width, onPress }) {
         style={styles.subjectCard}
         contentStyle={styles.subjectCardContent}
       >
+        {isPaid ? (
+          <View style={styles.accessStatus}>
+            <Feather
+              name={isLocked ? 'lock' : 'unlock'}
+              size={15}
+              color={isLocked ? theme.muted : theme.teal}
+            />
+          </View>
+        ) : null}
         <View style={styles.subjectIcon}>
           <Ionicons name="document-text-outline" size={42} color={theme.navy} />
         </View>
@@ -61,7 +73,13 @@ function PdfSubjectCard({ subject, width, onPress }) {
   );
 }
 
-export default function PdfScreen({ onBack, onNavigate, onNotificationPress, onOpenSubject }) {
+export default function PdfScreen({
+  onBack,
+  onNavigate,
+  onNotificationPress,
+  hasProductAccess = false,
+  onOpenSubject,
+}) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const [searchQuery, setSearchQuery] = useState('');
@@ -128,6 +146,7 @@ export default function PdfScreen({ onBack, onNavigate, onNotificationPress, onO
                     key={subject.name}
                     subject={subject}
                     width={cardWidth}
+                    hasProductAccess={hasProductAccess}
                     onPress={onOpenSubject}
                   />
                 ))}
@@ -220,10 +239,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   subjectCardContent: {
+    position: 'relative',
     minHeight: 150,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 14,
+  },
+  accessStatus: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.72)',
   },
   subjectIcon: {
     width: 64,

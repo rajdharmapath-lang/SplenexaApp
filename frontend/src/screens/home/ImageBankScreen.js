@@ -8,6 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
@@ -39,11 +40,14 @@ const SUBJECTS = [
 const SIDE = 22;
 const GAP = 12;
 
-function SubjectCard({ item, width, onPress }) {
+function SubjectCard({ item, width, hasProductAccess, onPress }) {
+  const isPaid = String(item.accessType || 'Paid').toLowerCase() !== 'free';
+  const isLocked = isPaid && !hasProductAccess;
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={item.title}
+      accessibilityLabel={`${item.title}${isPaid ? `, ${isLocked ? 'locked' : 'unlocked'}` : ''}`}
       onPress={() => onPress?.(item)}
       style={({ pressed }) => [styles.subjectCardPressable, { width, opacity: pressed ? 0.9 : 1 }]}
     >
@@ -54,6 +58,15 @@ function SubjectCard({ item, width, onPress }) {
         contentStyle={{ height: width }}
       >
         <Image source={item.image} resizeMode="contain" style={styles.subjectImage} />
+        {isPaid ? (
+          <View style={styles.accessStatus}>
+            <Feather
+              name={isLocked ? 'lock' : 'unlock'}
+              size={15}
+              color={isLocked ? theme.muted : theme.teal}
+            />
+          </View>
+        ) : null}
         <Text style={styles.subjectLabel} numberOfLines={1}>
           {item.title}
         </Text>
@@ -63,8 +76,10 @@ function SubjectCard({ item, width, onPress }) {
 }
 
 export default function ImageBankScreen({
+  onBack,
   onNavigate,
   onNotificationPress,
+  hasProductAccess = false,
   onOpenSubject,
 }) {
   const insets = useSafeAreaInsets();
@@ -79,12 +94,24 @@ export default function ImageBankScreen({
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + 40,
+            paddingTop: insets.top + 16,
             paddingBottom: insets.bottom + 130,
           },
         ]}
       >
-        <Text style={styles.title}>Image Bank</Text>
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={10}
+            onPress={onBack}
+            style={styles.backButton}
+          >
+            <Feather name="chevron-left" size={30} color={theme.navy} />
+          </Pressable>
+          <Text style={styles.title}>Image Bank</Text>
+          <View style={styles.headerSpacer} />
+        </View>
 
         <View style={styles.grid}>
           {SUBJECTS.map((item) => (
@@ -92,6 +119,7 @@ export default function ImageBankScreen({
               key={item.key}
               item={item}
               width={cardWidth}
+              hasProductAccess={hasProductAccess}
               onPress={onOpenSubject}
             />
           ))}
@@ -114,8 +142,24 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: SIDE,
   },
-  title: {
+  header: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 22,
+  },
+  backButton: {
+    width: 44,
+    height: 48,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  headerSpacer: {
+    width: 44,
+  },
+  title: {
+    flex: 1,
+    marginBottom: 0,
     color: theme.navy,
     fontSize: 32,
     textAlign: 'center',
@@ -140,6 +184,17 @@ const styles = StyleSheet.create({
     bottom: 43.7,
     width: undefined,
     height: undefined,
+  },
+  accessStatus: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.78)',
   },
   subjectLabel: {
     position: 'absolute',

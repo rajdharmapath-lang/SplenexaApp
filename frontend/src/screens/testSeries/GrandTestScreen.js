@@ -35,13 +35,7 @@ function formatDateTime(value) {
 function formatDuration(minutes) {
   const totalMinutes = Number(minutes);
   if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return 'Not set';
-  const hours = Math.floor(totalMinutes / 60);
-  const remainingMinutes = totalMinutes % 60;
-  const hourLabel = `${hours} hour${hours === 1 ? '' : 's'}`;
-  const minuteLabel = `${remainingMinutes} minute${remainingMinutes === 1 ? '' : 's'}`;
-  if (!hours) return minuteLabel;
-  if (!remainingMinutes) return hourLabel;
-  return `${hourLabel} ${minuteLabel}`;
+  return `${totalMinutes} ${totalMinutes === 1 ? 'Minute' : 'Minutes'}`;
 }
 
 function formatMarks(value) {
@@ -75,6 +69,10 @@ function TestScheduleCard({ test, onPress, testPrefix, availabilityTime }) {
     ? new Date(test.startAt).getTime()
     : null;
   const isUpcoming = Number.isFinite(startTime) && startTime > availabilityTime;
+  const endTime = test.endDateTimeEnabled && test.endAt
+    ? new Date(test.endAt).getTime()
+    : null;
+  const isEnded = Number.isFinite(endTime) && endTime <= availabilityTime;
   const totalMarks = (Number(test.totalQuestions) || 0) * (Number(test.marksPerQuestion) || 0);
   const details = [
     `${Number(test.totalQuestions) || 0} questions`,
@@ -89,7 +87,7 @@ function TestScheduleCard({ test, onPress, testPrefix, availabilityTime }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open ${title}. ${details.join(', ')}`}
+      accessibilityLabel={`Open ${title}. ${details.join(', ')}${isEnded ? '. Test ended; view a previous result' : ''}`}
       accessibilityState={{ disabled: isUpcoming }}
       disabled={isUpcoming}
       onPress={() => onPress?.(test)}
@@ -157,6 +155,9 @@ function TestScheduleCard({ test, onPress, testPrefix, availabilityTime }) {
               </Text>
             </View>
           </View>
+          {isEnded ? (
+            <Text style={styles.rowValue}>Test ended · select to view a previous result</Text>
+          ) : null}
         </GlassCard>
       )}
     </Pressable>
@@ -200,12 +201,6 @@ export default function GrandTestScreen({
     return () => clearInterval(intervalId);
   }, []);
 
-  const currentTests = tests.filter((test) => {
-    if (!test.endDateTimeEnabled || !test.endAt) return true;
-    const endTime = new Date(test.endAt).getTime();
-    return !Number.isFinite(endTime) || endTime > availabilityTime;
-  });
-
   return (
     <AppBackground variant="grandTest">
       <StatusBar barStyle="dark-content" />
@@ -239,9 +234,9 @@ export default function GrandTestScreen({
           <Text accessibilityRole="alert" style={styles.emptyMessage}>
             Tests could not be loaded: {loadError.message}
           </Text>
-        ) : currentTests.length ? (
+        ) : tests.length ? (
           <View style={styles.testList}>
-            {currentTests.map((test) => (
+            {tests.map((test) => (
               <TestScheduleCard
                 key={test.id}
                 test={test}
@@ -253,7 +248,7 @@ export default function GrandTestScreen({
           </View>
         ) : (
           <Text style={styles.emptyMessage}>
-            {tests.length ? 'No tests are currently available.' : 'No tests are available in the database.'}
+            No tests are available in the database.
           </Text>
         )}
       </ScrollView>

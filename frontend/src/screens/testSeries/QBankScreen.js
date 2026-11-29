@@ -17,6 +17,7 @@ import BottomNav from '../../components/BottomNav';
 import GlassCard, { glassCardEffects } from '../../components/GlassCard';
 import AppBackground from '../../components/AppBackground';
 import QuestionScreen from './QuestionScreen';
+import GrandTestResultScreen from './GrandTestResultScreen';
 import { fetchQuestionBank } from '../../services/questionBankService';
 
 const SUBJECT_ICONS = {
@@ -80,13 +81,7 @@ function formatDateTime(value) {
 function formatDuration(minutes) {
   const totalMinutes = Number(minutes);
   if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return 'Not set';
-  const hours = Math.floor(totalMinutes / 60);
-  const remainingMinutes = totalMinutes % 60;
-  const hourLabel = `${hours} hour${hours === 1 ? '' : 's'}`;
-  const minuteLabel = `${remainingMinutes} minute${remainingMinutes === 1 ? '' : 's'}`;
-  if (!hours) return minuteLabel;
-  if (!remainingMinutes) return hourLabel;
-  return `${hourLabel} ${minuteLabel}`;
+  return `${totalMinutes} ${totalMinutes === 1 ? 'Minute' : 'Minutes'}`;
 }
 
 export function toQuestion(question) {
@@ -108,6 +103,7 @@ export function toQuestion(question) {
     id: String(question.id),
     subjectName: question.subject,
     text,
+    questionHtml,
     image: getImageUri(questionHtml) ? { uri: getImageUri(questionHtml) } : undefined,
     imageAspectRatio: 1.5,
     options,
@@ -265,10 +261,12 @@ function EmptyState({ title, message, action, onAction }) {
 export default function QBankScreen({
   title = 'Q Bank',
   initialProductId,
+  userName,
   onBack,
   onNavigate,
   onNotificationPress,
   onRequestUpgrade,
+  onOpenQuestionBankTest,
   bookmarkedKeys = [],
   onToggleBookmark,
 }) {
@@ -282,6 +280,7 @@ export default function QBankScreen({
   const [selectedSubjectId, setSelectedSubjectId] = useState(null);
   const [selectedTopic, setSelectedTopic] = useState(null);
   const [activeGroup, setActiveGroup] = useState(null);
+  const [resultData, setResultData] = useState(null);
 
   async function loadCatalog() {
     setLoading(true);
@@ -368,6 +367,16 @@ export default function QBankScreen({
           id: String(test.id),
           startAt: test.startDateTimeEnabled ? test.startAt : null,
           endAt: test.endDateTimeEnabled ? test.endAt : null,
+          isScheduled: Boolean(
+            (test.startDateTimeEnabled && test.startAt) ||
+            (test.endDateTimeEnabled && test.endAt)
+          ),
+          durationMinutes: test.durationEnabled && Number(test.durationMinutes) > 0
+            ? Number(test.durationMinutes)
+            : null,
+          questionSelectionEnabled: Boolean(test.questionSelectionEnabled),
+          questionIds: Array.isArray(test.questionIds) ? test.questionIds : [],
+          sourceTest: test,
           totalMarks: testQuestions.length * marksPerQuestion,
           duration: formatDuration(test.durationEnabled ? test.durationMinutes : null),
         };
@@ -376,24 +385,46 @@ export default function QBankScreen({
 
   function openQuestionGroup(subject, topic) {
     try {
-      const questions = catalog.questions
+      const testDetails = getTestDetails(subject, topic);
+      const scheduledTests = testDetails.filter((test) => test.isScheduled);
+      if (scheduledTests.length) {
+        if (scheduledTests.length === 1 && onOpenQuestionBankTest) {
+          onOpenQuestionBankTest(scheduledTests[0].sourceTest);
+        } else {
+          setLoadError(new Error('Open a specific scheduled assessment from Test Series.'));
+        }
+        return;
+      }
+      const configuredTest = testDetails.length === 1 ? testDetails[0] : null;
+      const matchingQuestions = catalog.questions
         .filter((question) =>
           String(question.productId) === String(selectedProduct.id) &&
           question.subject === subject.name &&
           (topic === null ? true : (question.topic || '') === topic) &&
           String(question.status || 'Active').toLowerCase() === 'active',
+        );
+      const selectedQuestions = configuredTest?.questionSelectionEnabled
+        ? matchingQuestions.filter((question) =>
+          configuredTest.questionIds.some((id) => String(id) === String(question.id)),
         )
-        .map(toQuestion);
+        : matchingQuestions;
+      const questions = selectedQuestions.map(toQuestion);
       if (!questions.length) {
         setLoadError(new Error('No active questions are available in this topic yet.'));
         return;
       }
       setLoadError(null);
       setSelectedTopic(topic);
+      setResultData(null);
       setActiveGroup({
         title: [selectedProduct.name, subject.name, topic].filter(Boolean).join(' · '),
         questions,
         reviewEnabled: Boolean(selectedProduct.isReviewEnabled),
+        revealAnswersAfterCompletion: !Boolean(selectedProduct.isReviewEnabled),
+        durationMinutes: configuredTest?.durationMinutes ?? null,
+        allowBookmark:
+          String(selectedProduct.accessType || '').toLowerCase() === 'free' &&
+          !testDetails.some((test) => test.isScheduled),
       });
     } catch {
       setLoadError(new Error('Questions are temporarily unavailable.'));
@@ -421,6 +452,32 @@ export default function QBankScreen({
     onBack?.();
   }
 
+  if (activeGroup && resultData) {
+    return (
+      <GrandTestResultScreen
+        result={resultData}
+        testTitle={activeGroup.title}
+        userName={userName}
+        onBack={() => {
+          setResultData(null);
+          setActiveGroup(null);
+        }}
+      />
+    );
+  }
+
+  function openScheduledTest(subject, topic = null) {
+    const scheduledTests = getTestDetails(subject, topic)
+      .filter((test) => test.isScheduled);
+    if (!scheduledTests.length) return false;
+    if (scheduledTests.length === 1 && onOpenQuestionBankTest) {
+      onOpenQuestionBankTest(scheduledTests[0].sourceTest);
+    } else {
+      setLoadError(new Error('Open a specific scheduled assessment from Test Series.'));
+    }
+    return true;
+  }
+
   if (activeGroup) {
     const bookmarkKeyPrefix = `qBank:${activeGroup.title}:`;
     return (
@@ -429,6 +486,11 @@ export default function QBankScreen({
         onBack={() => setActiveGroup(null)}
         questions={activeGroup.questions}
         reviewEnabled={activeGroup.reviewEnabled}
+        revealAnswersImmediately={activeGroup.reviewEnabled}
+        revealAnswersAfterCompletion={activeGroup.revealAnswersAfterCompletion}
+        onFinish={setResultData}
+        durationMinutes={activeGroup.durationMinutes}
+        allowBookmark={activeGroup.allowBookmark}
         bookmarkedKeys={bookmarkedKeys}
         bookmarkKeyPrefix={bookmarkKeyPrefix}
         onToggleBookmark={(question, isBookmarked) =>
@@ -512,6 +574,7 @@ export default function QBankScreen({
                 count={questionCount(subject, null)}
                 testDetails={getTestDetails(subject)}
                 onPress={() => {
+                  if (openScheduledTest(subject)) return;
                   setSelectedSubjectId(String(subject.id));
                   if (!(selectedProduct.supportsTopics && subject.topics?.length)) {
                     openQuestionGroup(subject, null);
@@ -524,7 +587,11 @@ export default function QBankScreen({
                 title={topic}
                 count={questionCount(selectedSubject, topic)}
                 testDetails={getTestDetails(selectedSubject, topic)}
-                onPress={() => openQuestionGroup(selectedSubject, topic)}
+                onPress={() => {
+                  if (!openScheduledTest(selectedSubject, topic)) {
+                    openQuestionGroup(selectedSubject, topic);
+                  }
+                }}
               />
             )) : (
               <SelectionCard
