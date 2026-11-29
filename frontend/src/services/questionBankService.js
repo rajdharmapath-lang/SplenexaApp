@@ -12,6 +12,20 @@ function getApiUrl() {
   return apiUrl;
 }
 
+function getQuestionDisplayContent(question) {
+  const text = String(question.text || '');
+  const copyText = text.match(/^(.*) \(Copy: ([\s\S]*)\)$/);
+  const copyParagraph = String(question.questionHtml || '').match(/<p>\(Copy: ([\s\S]*)\)<\/p>$/);
+  const questionHtml = copyParagraph
+    ? question.questionHtml.replace(/<p>\(Copy: [\s\S]*\)<\/p>$/, '')
+    : question.questionHtml;
+  return {
+    ...question,
+    text: question.displayText || (copyText ? copyText[1] : text),
+    questionHtml,
+  };
+}
+
 export async function fetchQuestionBank() {
   const token = await SecureStore.getItemAsync(SESSION_KEY);
   if (!token) {
@@ -57,8 +71,32 @@ export async function fetchQuestionBank() {
   ) {
     throw new Error('Question Bank API returned an invalid catalog.');
   }
+  const questions = catalog.questions
+    .map((question, index) => {
+      const displayQuestion = getQuestionDisplayContent(question);
+      const hasDisplayOrder =
+        displayQuestion.displayOrder !== undefined &&
+        displayQuestion.displayOrder !== null &&
+        displayQuestion.displayOrder !== '' &&
+        Number.isFinite(Number(displayQuestion.displayOrder));
+      return {
+        question: displayQuestion,
+        index,
+        displayOrder: hasDisplayOrder ? Number(displayQuestion.displayOrder) : null,
+      };
+    })
+    .sort((left, right) => {
+      if (left.displayOrder !== null && right.displayOrder !== null) {
+        return left.displayOrder - right.displayOrder || left.index - right.index;
+      }
+      if (left.displayOrder !== null) return -1;
+      if (right.displayOrder !== null) return 1;
+      return left.index - right.index;
+    })
+    .map((item) => item.question);
   return {
     ...catalog,
+    questions,
     tests: Array.isArray(catalog.tests) ? catalog.tests : [],
   };
 }
