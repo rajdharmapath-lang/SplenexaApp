@@ -25,6 +25,7 @@ import DailyQuestionScreen from '../screens/home/DailyQuestionScreen';
 import CheckoutScreen from '../screens/checkout/CheckoutScreen';
 import { fetchQuestionBank } from '../services/questionBankService';
 import { fetchUserEntitlements } from '../services/paymentService';
+import { consumeAssessmentReset } from '../services/authService';
 
 const TEST_LOCKS_STORAGE_KEY = 'splenexa.test-locks.v1';
 const TEST_HISTORY_STORAGE_KEY = 'splenexa.test-history.v1';
@@ -499,6 +500,19 @@ export default function MainTabs({
     return save;
   };
 
+  const removeAttemptHistory = (key) => {
+    const save = historySaveQueueRef.current.then(async () => {
+      const nextHistory = attemptHistoryRef.current.filter((item) => item.key !== key);
+      await SecureStore.setItemAsync(TEST_HISTORY_STORAGE_KEY, JSON.stringify(nextHistory));
+      attemptHistoryRef.current = nextHistory;
+      setAttemptHistory(nextHistory);
+    });
+    historySaveQueueRef.current = save.catch((error) => {
+      console.error('Unable to remove reset assessment history.', error);
+    });
+    return save;
+  };
+
   const persistBookmarkChange = (bookmark, shouldSave) => {
     if (!bookmarksLoaded || bookmarksLoadError) {
       showAppAlert(
@@ -921,18 +935,19 @@ export default function MainTabs({
     }
 
     const testKey = options.testKey || `${returnScreen}:${title}`;
-    if (isTest && testLocks[testKey]) {
-      showAppAlert(
-        testLocks[testKey] === 'submitted' ? 'Test already submitted' : 'Test canceled',
-        'This test cannot be attempted again.',
-      );
-      return;
-    }
-
+    const currentTestLocks = testLocks;
     if (!attemptHistoryLoaded || attemptHistoryLoadError) {
       showAppAlert(
         'Attempt history unavailable',
         'The app could not load your saved test activity. Please restart the app and try again.',
+      );
+      return;
+    }
+
+    if (isTest && currentTestLocks[testKey] && !options.resetAuthorized) {
+      showAppAlert(
+        currentTestLocks[testKey] === 'submitted' ? 'Test already submitted' : 'Test canceled',
+        'This test cannot be attempted again.',
       );
       return;
     }
@@ -988,7 +1003,6 @@ export default function MainTabs({
       }
 
       const testKey = `questionBankTest:${test.id}`;
-      const previousAttempt = attemptHistoryRef.current.find((attempt) => attempt.key === testKey);
       const now = Date.now();
       const startTime = test.startDateTimeEnabled ? Date.parse(test.startAt || '') : null;
       const endTime = test.endDateTimeEnabled ? Date.parse(test.endAt || '') : null;
@@ -1002,99 +1016,140 @@ export default function MainTabs({
       const outsideSchedule =
         (test.startDateTimeEnabled && now < startTime) ||
         (test.endDateTimeEnabled && now >= endTime);
-      if (outsideSchedule) {
-        if (previousAttempt?.status === 'completed') {
-          const savedResult = previousAttempt.result;
-          if (
-            typeof savedResult?.score !== 'number' &&
-            typeof previousAttempt.score !== 'number'
-          ) {
-            throw new Error('This test is outside its scheduled time and the previous result is unavailable.');
+      const isScheduledAssessment = Boolean(
+        (test.startDateTimeEnabled && test.startAt) ||
+        (test.endDateTimeEnabled && test.endAt)
+      );
+      const subject = catalog.subjects.find((item) => String(item.id) === String(test.subjectId));
+      const availableQuestions = subject
+        ? catalog.questions.filter((question) =>
+          String(question.productId) === String(test.productId) &&
+          String(question.subject) === String(subject.name) &&
+          (test.topic ? String(question.topic || '') === String(test.topic) : !question.topic) &&
+          String(question.status || 'Active').toLowerCase() === 'active',
+        )
+        : [];
+      const testQuestions = test.questionSelectionEnabled
+        ? availableQuestions.filter((question) =>
+          (test.questionIds || []).some((id) => String(id) === String(question.id)),
+        )
+        : availableQuestions;
+      let resetAuthorized = false;
+      if (!outsideSchedule && isScheduledAssessment && product.hasAccess && testQuestions.length) {
+        try {
+          resetAuthorized = await consumeAssessmentReset(test.id);
+          if (resetAuthorized) {
+            await removeAttemptHistory(testKey);
+            const updatedLocks = { ...testLocks };
+            delete updatedLocks[testKey];
+            await SecureStore.setItemAsync(TEST_LOCKS_STORAGE_KEY, JSON.stringify(updatedLocks));
+            setTestLocks(updatedLocks);
           }
-          const totalQuestions = Number(previousAttempt.totalQuestions ?? previousAttempt.total ?? test.totalQuestions) || 0;
-          const marksPerQuestion = test.marksEnabled ? Number(test.marksPerQuestion) || 0 : 1;
-          const fallbackResult = {
-            testTitle: previousAttempt.title || test.title,
-            subtitle: 'Previous attempt result',
-            score: Number(previousAttempt.score) || 0,
-            total: Number(previousAttempt.totalMarks) ||
-              totalQuestions * marksPerQuestion,
-            totalQuestions,
-            rank: null,
-            accuracy: previousAttempt.accuracy || 'Not recorded',
-            percentage: previousAttempt.percentage || 'Not recorded',
-            timeSpent: previousAttempt.timeSpent || 'Not recorded',
-            correct: previousAttempt.correct ?? 'Not recorded',
-            incorrect: previousAttempt.incorrect ?? 'Not recorded',
-            unscored: previousAttempt.unscored ?? 'Not recorded',
-            unanswered: previousAttempt.unanswered ?? 'Not recorded',
-            isEvaluated: true,
-            subjects: [],
-            leaderboard: [],
-          };
-          const savedReviewAnswers = savedResult?.questionReviewAnswers;
-          let questionReview = Array.isArray(savedResult?.questionReview)
-            ? savedResult.questionReview
-            : undefined;
-          let questionReviewUnavailable = !questionReview &&
-            !Array.isArray(savedReviewAnswers);
-          if (!questionReview && Array.isArray(savedReviewAnswers)) {
-            const questionsById = new Map(
-              catalog.questions.map((question) => [String(question.id), question]),
-            );
-            questionReview = savedReviewAnswers.flatMap((answer) => {
-              const sourceQuestion = questionsById.get(String(answer.id));
-              if (!sourceQuestion) return [];
-              const question = toQuestion(sourceQuestion);
-              const selectedAnswerIndex = Number(answer.selectedAnswerIndex);
-              const correctAnswerIndex = Number(answer.correctAnswerIndex);
-              if (
-                !Number.isInteger(selectedAnswerIndex) ||
-                !Number.isInteger(correctAnswerIndex) ||
-                selectedAnswerIndex < 0 ||
-                selectedAnswerIndex >= question.options.length ||
-                correctAnswerIndex < 0 ||
-                correctAnswerIndex >= question.options.length
-              ) {
-                return [];
-              }
-              return [{
-                id: answer.id,
-                questionNumber: answer.questionNumber,
-                question: question.text,
-                selectedAnswer: question.options[selectedAnswerIndex],
-                correctAnswer: question.options[correctAnswerIndex],
-                isCorrect: selectedAnswerIndex === correctAnswerIndex,
-                explanation: question.explanation,
-                explanationHtml: question.explanationHtml,
-                explanationImage: question.explanationImage,
-              }];
-            });
-            questionReviewUnavailable = questionReview.length !== savedReviewAnswers.length;
-          }
-          const resultForDisplay = {
-            ...fallbackResult,
-            ...(savedResult || {}),
-            subtitle: savedResult?.subtitle || fallbackResult.subtitle,
-            rank: savedResult?.rank ?? null,
-            correct: savedResult?.correct ?? fallbackResult.correct,
-            incorrect: savedResult?.incorrect ?? fallbackResult.incorrect,
-            unscored: savedResult?.unscored ?? fallbackResult.unscored,
-            unanswered: savedResult?.unanswered ?? fallbackResult.unanswered,
-            subjects: Array.isArray(savedResult?.subjects) ? savedResult.subjects : [],
-            leaderboard: Array.isArray(savedResult?.leaderboard) ? savedResult.leaderboard : [],
-            questionReview,
-            questionReviewUnavailable,
-          };
-          setQuestionBackScreen(activeScreen);
-          setQuestionReturnScreen('questionBankTest');
-          setQuestionTestKey(testKey);
-          setQuestionTitle(test.title);
-          setResultTestTitle(test.title);
-          setResultData(resultForDisplay);
-          setActiveScreen('grandTestResult');
+        } catch (error) {
+          console.error('Unable to verify an assessment reset.', error);
+          showAppAlert(
+            'Assessment reset unavailable',
+            'The app could not verify reset access for this assessment. Check your connection and try again.',
+          );
           return;
         }
+      }
+
+      const previousAttempt = attemptHistoryRef.current.find((attempt) => attempt.key === testKey);
+      if (previousAttempt?.status === 'completed') {
+        const savedResult = previousAttempt.result;
+        if (
+          typeof savedResult?.score !== 'number' &&
+          typeof previousAttempt.score !== 'number'
+        ) {
+          throw new Error('The previous result for this test is unavailable.');
+        }
+        const totalQuestions = Number(previousAttempt.totalQuestions ?? previousAttempt.total ?? test.totalQuestions) || 0;
+        const marksPerQuestion = test.marksEnabled ? Number(test.marksPerQuestion) || 0 : 1;
+        const fallbackResult = {
+          testTitle: previousAttempt.title || test.title,
+          subtitle: 'Previous attempt result',
+          score: Number(previousAttempt.score) || 0,
+          total: Number(previousAttempt.totalMarks) ||
+            totalQuestions * marksPerQuestion,
+          totalQuestions,
+          rank: null,
+          accuracy: previousAttempt.accuracy || 'Not recorded',
+          percentage: previousAttempt.percentage || 'Not recorded',
+          timeSpent: previousAttempt.timeSpent || 'Not recorded',
+          correct: previousAttempt.correct ?? 'Not recorded',
+          incorrect: previousAttempt.incorrect ?? 'Not recorded',
+          unscored: previousAttempt.unscored ?? 'Not recorded',
+          unanswered: previousAttempt.unanswered ?? 'Not recorded',
+          isEvaluated: true,
+          subjects: [],
+          leaderboard: [],
+        };
+        const savedReviewAnswers = savedResult?.questionReviewAnswers;
+        let questionReview = Array.isArray(savedResult?.questionReview)
+          ? savedResult.questionReview
+          : undefined;
+        let questionReviewUnavailable = !questionReview &&
+          !Array.isArray(savedReviewAnswers);
+        if (!questionReview && Array.isArray(savedReviewAnswers)) {
+          const questionsById = new Map(
+            catalog.questions.map((question) => [String(question.id), question]),
+          );
+          questionReview = savedReviewAnswers.flatMap((answer) => {
+            const sourceQuestion = questionsById.get(String(answer.id));
+            if (!sourceQuestion) return [];
+            const question = toQuestion(sourceQuestion);
+            const selectedAnswerIndex = Number(answer.selectedAnswerIndex);
+            const correctAnswerIndex = Number(answer.correctAnswerIndex);
+            if (
+              !Number.isInteger(selectedAnswerIndex) ||
+              !Number.isInteger(correctAnswerIndex) ||
+              selectedAnswerIndex < 0 ||
+              selectedAnswerIndex >= question.options.length ||
+              correctAnswerIndex < 0 ||
+              correctAnswerIndex >= question.options.length
+            ) {
+              return [];
+            }
+            return [{
+              id: answer.id,
+              questionNumber: answer.questionNumber,
+              question: question.text,
+              selectedAnswer: question.options[selectedAnswerIndex],
+              correctAnswer: question.options[correctAnswerIndex],
+              isCorrect: selectedAnswerIndex === correctAnswerIndex,
+              explanation: question.explanation,
+              explanationHtml: question.explanationHtml,
+              explanationImage: question.explanationImage,
+            }];
+          });
+          questionReviewUnavailable = questionReview.length !== savedReviewAnswers.length;
+        }
+        const resultForDisplay = {
+          ...fallbackResult,
+          ...(savedResult || {}),
+          subtitle: 'Previous attempt result',
+          rank: savedResult?.rank ?? null,
+          correct: savedResult?.correct ?? fallbackResult.correct,
+          incorrect: savedResult?.incorrect ?? fallbackResult.incorrect,
+          unscored: savedResult?.unscored ?? fallbackResult.unscored,
+          unanswered: savedResult?.unanswered ?? fallbackResult.unanswered,
+          subjects: Array.isArray(savedResult?.subjects) ? savedResult.subjects : [],
+          leaderboard: Array.isArray(savedResult?.leaderboard) ? savedResult.leaderboard : [],
+          questionReview,
+          questionReviewUnavailable,
+        };
+        setQuestionBackScreen(activeScreen);
+        setQuestionReturnScreen('questionBankTest');
+        setQuestionTestKey(testKey);
+        setQuestionTitle(test.title);
+        setResultTestTitle(test.title);
+        setResultData(resultForDisplay);
+        setActiveScreen('grandTestResult');
+        return;
+      }
+
+      if (outsideSchedule) {
         showAppAlert(
           'Test unavailable',
           test.startDateTimeEnabled && now < startTime
@@ -1108,21 +1163,9 @@ export default function MainTabs({
         requestUpgrade(product.name);
         return;
       }
-      const subject = catalog.subjects.find((item) => String(item.id) === String(test.subjectId));
       if (!subject) {
         throw new Error('The subject for this test is no longer available.');
       }
-      const availableQuestions = catalog.questions.filter((question) =>
-        String(question.productId) === String(test.productId) &&
-        String(question.subject) === String(subject.name) &&
-        (test.topic ? String(question.topic || '') === String(test.topic) : !question.topic) &&
-        String(question.status || 'Active').toLowerCase() === 'active',
-      );
-      const testQuestions = test.questionSelectionEnabled
-        ? availableQuestions.filter((question) =>
-          (test.questionIds || []).some((id) => String(id) === String(question.id)),
-        )
-        : availableQuestions;
       if (!testQuestions.length) {
         throw new Error('This test does not have any active questions yet.');
       }
@@ -1130,6 +1173,7 @@ export default function MainTabs({
       setQuestionBackScreen(activeScreen);
       await openQuestion(test.title, 'questionBankTest', {
         testKey,
+        resetAuthorized,
         questionConfig: {
           questions: testQuestions.map(toQuestion),
           reviewEnabled: Boolean(product.isReviewEnabled),
@@ -1337,7 +1381,8 @@ export default function MainTabs({
     }
 
     if (questionReturnScreen === 'questionBankTest') {
-      setActiveScreen('testSeriesTests');
+      setSelectedQBankProductId(null);
+      setActiveScreen('testSeries');
     } else {
       setNotificationReturnScreen(questionReturnScreen);
       setActiveScreen('notifications');

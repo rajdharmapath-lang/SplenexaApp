@@ -84,6 +84,10 @@ function formatDuration(minutes) {
   return `${totalMinutes} ${totalMinutes === 1 ? 'Minute' : 'Minutes'}`;
 }
 
+function normalizeAssessmentLabel(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 export function toQuestion(question) {
   const questionHtml = question.questionHtml || '';
   const text = stripHtml(questionHtml) || stripHtml(question.text);
@@ -335,19 +339,36 @@ export default function QBankScreen({
     const productTests = (catalog.tests || []).filter(
       (test) => String(test.productId) === String(selectedProduct.id),
     );
-    const subjectTests = productTests.filter(
+    const cardLabel = topic === null ? subject.name : topic;
+    const topicLabel = normalizeAssessmentLabel(topic);
+    const topicMatches = topic === null
+      ? []
+      : productTests.filter(
+        (test) => normalizeAssessmentLabel(test.topic) === topicLabel,
+      );
+    const titleMatches = productTests.filter(
+      (test) =>
+        normalizeAssessmentLabel(test.title) === normalizeAssessmentLabel(cardLabel) &&
+        (topic !== null
+          ? !test.topic || normalizeAssessmentLabel(test.topic) === topicLabel
+          : !test.topic),
+    );
+    const subjectMatches = productTests.filter(
       (test) => String(test.subjectId) === String(subject.id),
     );
-    const matchingTests = subjectTests.length
-      ? subjectTests
-      : productTests.filter(
-        (test) => String(test.title || '').trim().toLowerCase() === subject.name.trim().toLowerCase(),
-      );
-    const linkedTests = matchingTests.length || productTests.length !== 1
-      ? matchingTests
+    const linkedTests = topicMatches.length
+      ? topicMatches
+      : titleMatches.length
+        ? titleMatches
+      : subjectMatches.length || productTests.length !== 1
+        ? subjectMatches
       : productTests;
     return linkedTests
-      .filter((test) => String(test.topic || '') === String(topic || ''))
+      .filter((test) =>
+        topicMatches.includes(test) ||
+        titleMatches.includes(test) ||
+        normalizeAssessmentLabel(test.topic) === topicLabel,
+      )
       .map((test) => {
         const matchingQuestions = catalog.questions.filter((question) =>
           String(question.productId) === String(selectedProduct.id) &&
@@ -360,9 +381,14 @@ export default function QBankScreen({
             (test.questionIds || []).some((id) => String(id) === String(question.id)),
           )
           : matchingQuestions;
-        const marksPerQuestion = test.marksEnabled
-          ? Math.max(0, Number(test.marksPerQuestion) || 0)
-          : 0;
+        const totalQuestions = Number.isFinite(Number(test.totalQuestions))
+          ? Number(test.totalQuestions)
+          : testQuestions.length;
+        const totalMarks = Number.isFinite(Number(test.totalMarks))
+          ? Number(test.totalMarks)
+          : totalQuestions * (test.marksEnabled
+            ? Math.max(0, Number(test.marksPerQuestion) || 0)
+            : 0);
         return {
           id: String(test.id),
           startAt: test.startDateTimeEnabled ? test.startAt : null,
@@ -377,7 +403,7 @@ export default function QBankScreen({
           questionSelectionEnabled: Boolean(test.questionSelectionEnabled),
           questionIds: Array.isArray(test.questionIds) ? test.questionIds : [],
           sourceTest: test,
-          totalMarks: testQuestions.length * marksPerQuestion,
+          totalMarks,
           duration: formatDuration(test.durationEnabled ? test.durationMinutes : null),
         };
       });
@@ -566,22 +592,27 @@ export default function QBankScreen({
                   else onRequestUpgrade?.(product.name);
                 }}
               />
-            )) : !selectedSubject ? productSubjects.map((subject) => (
-              <SelectionCard
-                key={subject.id}
-                title={subject.name}
-                icon={SUBJECT_ICONS[subject.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] || null}
-                count={questionCount(subject, null)}
-                testDetails={getTestDetails(subject)}
-                onPress={() => {
-                  if (openScheduledTest(subject)) return;
-                  setSelectedSubjectId(String(subject.id));
-                  if (!(selectedProduct.supportsTopics && subject.topics?.length)) {
+            )) : !selectedSubject ? productSubjects.map((subject) => {
+              const hasTopics = Boolean(selectedProduct.supportsTopics && subject.topics?.length);
+              return (
+                <SelectionCard
+                  key={subject.id}
+                  title={subject.name}
+                  icon={SUBJECT_ICONS[subject.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] || null}
+                  count={questionCount(subject, null)}
+                  testDetails={hasTopics ? undefined : getTestDetails(subject)}
+                  onPress={() => {
+                    if (hasTopics) {
+                      setSelectedSubjectId(String(subject.id));
+                      return;
+                    }
+                    if (openScheduledTest(subject)) return;
+                    setSelectedSubjectId(String(subject.id));
                     openQuestionGroup(subject, null);
-                  }
-                }}
-              />
-            )) : selectedTopicsVisible ? subjectTopics.map((topic) => (
+                  }}
+                />
+              );
+            }) : selectedTopicsVisible ? subjectTopics.map((topic) => (
               <SelectionCard
                 key={topic}
                 title={topic}

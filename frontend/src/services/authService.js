@@ -130,6 +130,25 @@ export async function saveUserProfile(profile) {
   return user;
 }
 
+export async function consumeAssessmentReset(assessmentId) {
+  const normalizedAssessmentId = String(assessmentId || '').trim();
+  if (!normalizedAssessmentId) {
+    throw new Error('A valid assessment ID is required.');
+  }
+  const token = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!token) {
+    throw new Error('Sign in before checking assessment reset access.');
+  }
+  const response = await request(
+    `/api/user/assessment-resets/${encodeURIComponent(normalizedAssessmentId)}/consume`,
+    { method: 'POST', token },
+  );
+  if (typeof response.consumed !== 'boolean') {
+    throw new Error('The backend returned an invalid assessment reset response.');
+  }
+  return response.consumed;
+}
+
 async function requestUserProfile(token) {
   const { user } = await request('/api/user/me', { token });
   return user;

@@ -389,26 +389,22 @@ export default function GrandTestResultScreen({
                 ]}>
                   Your answer: {item.selectedAnswer}
                 </Text>
-                {!item.isCorrect ? (
-                  <>
-                    <Text style={styles.answerReviewCorrectAnswer}>
-                      Correct answer: {item.correctAnswer}
-                    </Text>
-                    {item.explanation || item.explanationHtml ? (
-                      <View style={styles.answerReviewExplanation}>
-                        <Text style={styles.answerReviewExplanationHeading}>Explanation</Text>
-                        <RichExplanation html={item.explanationHtml} fallback={item.explanation} />
-                        {item.explanationImage ? (
-                          <Image
-                            source={item.explanationImage}
-                            resizeMode="contain"
-                            style={styles.answerReviewImage}
-                            accessibilityLabel="Answer explanation"
-                          />
-                        ) : null}
-                      </View>
+                <Text style={styles.answerReviewCorrectAnswer}>
+                  Correct answer: {item.correctAnswer}
+                </Text>
+                {item.explanation || item.explanationHtml ? (
+                  <View style={styles.answerReviewExplanation}>
+                    <Text style={styles.answerReviewExplanationHeading}>Explanation</Text>
+                    <RichExplanation html={item.explanationHtml} fallback={item.explanation} />
+                    {item.explanationImage ? (
+                      <Image
+                        source={item.explanationImage}
+                        resizeMode="contain"
+                        style={styles.answerReviewImage}
+                        accessibilityLabel="Answer explanation"
+                      />
                     ) : null}
-                  </>
+                  </View>
                 ) : null}
               </View>
             )) : (
