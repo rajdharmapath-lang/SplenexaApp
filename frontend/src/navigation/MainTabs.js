@@ -21,6 +21,7 @@ import MyAttemptsScreen from '../screens/profile/MyAttemptsScreen';
 import BookmarksScreen from '../screens/profile/BookmarksScreen';
 import BookmarkDetailScreen from '../screens/profile/BookmarkDetailScreen';
 import PreviewDetailScreen from '../screens/PreviewDetailScreen';
+import StudyFileReaderScreen from '../screens/home/StudyFileReaderScreen';
 import DailyQuestionScreen from '../screens/home/DailyQuestionScreen';
 import CheckoutScreen from '../screens/checkout/CheckoutScreen';
 import { fetchQuestionBank } from '../services/questionBankService';
@@ -119,6 +120,8 @@ export default function MainTabs({
   const [entitlementsLoadError, setEntitlementsLoadError] = useState(null);
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewReturnScreen, setPreviewReturnScreen] = useState('home');
+  const [selectedStudyFile, setSelectedStudyFile] = useState(null);
+  const [studyFileReturnScreen, setStudyFileReturnScreen] = useState('pdfLibrary');
   const [libraryReturnScreen, setLibraryReturnScreen] = useState('home');
   const [notificationReturnScreen, setNotificationReturnScreen] = useState('home');
   const [videoTopicReturnScreen, setVideoTopicReturnScreen] = useState('videos');
@@ -830,6 +833,7 @@ export default function MainTabs({
       activeScreen !== 'bookmarkDetail' &&
       activeScreen !== 'dailyQuestion' &&
       activeScreen !== 'preview' &&
+      activeScreen !== 'studyFile' &&
       activeScreen !== 'question' &&
       activeScreen !== 'grandTestResult' &&
       activeScreen !== 'videoTopic' &&
@@ -869,6 +873,8 @@ export default function MainTabs({
                   ? videoTopicReturnScreen
                   : activeScreen === 'preview'
                     ? previewReturnScreen
+                    : activeScreen === 'studyFile'
+                      ? studyFileReturnScreen
                     : activeScreen === 'question'
                       ? questionReturnScreen
                       : activeScreen === 'grandTestResult'
@@ -888,6 +894,7 @@ export default function MainTabs({
     libraryReturnScreen,
     notificationReturnScreen,
     previewReturnScreen,
+    studyFileReturnScreen,
     questionReturnScreen,
     videoTopicReturnScreen,
   ]);
@@ -1224,8 +1231,8 @@ export default function MainTabs({
         });
         break;
       case 'anatomy-pdf':
-        openProductIfEntitled('pdf-library', 'PDF Library', () => {
-          openPreview('Anatomy', 'PDF Library', 'notifications');
+        openProductIfEntitled('pdf-library', 'File Library', () => {
+          openPreview('Anatomy', 'File Library', 'notifications');
         });
         break;
       case 'anatomy-image':
@@ -1413,6 +1420,15 @@ export default function MainTabs({
     );
   }
 
+  if (activeScreen === 'studyFile' && selectedStudyFile) {
+    return withAppAlert(
+      <StudyFileReaderScreen
+        file={selectedStudyFile}
+        onBack={() => setActiveScreen(studyFileReturnScreen)}
+      />,
+    );
+  }
+
   if (activeScreen === 'dailyQuestion') {
     if (!dailyQuestion) {
       return withAppAlert(
@@ -1571,9 +1587,18 @@ export default function MainTabs({
         onNotificationPress={onNotificationPress}
         hasProductAccess={isProductUnlocked('image-based-test')}
         onOpenSubject={(subject) => {
-          openResourceSubject(subject, 'image-based-test', 'Image Bank', () =>
-            openPreview(subject, 'Image Bank', 'imageBank'));
+          openResourceSubject(subject, 'image-based-test', 'Image Bank', () => {});
         }}
+        onOpenFile={(file) => openResourceSubject(
+          { accessType: 'Paid' },
+          'image-based-test',
+          'Image Bank',
+          () => {
+            setSelectedStudyFile(file);
+            setStudyFileReturnScreen('imageBank');
+            setActiveScreen('studyFile');
+          },
+        )}
       />,
     );
   }
@@ -1586,9 +1611,18 @@ export default function MainTabs({
         onNotificationPress={onNotificationPress}
         hasProductAccess={isProductUnlocked('pdf-library')}
         onOpenSubject={(subject) => {
-          openResourceSubject(subject, 'pdf-library', 'PDF Library', () =>
-            openPreview(subject, 'PDF Library', 'pdfLibrary'));
+          openResourceSubject(subject, 'pdf-library', 'File Library', () => {});
         }}
+        onOpenFile={(file) => openResourceSubject(
+          { accessType: 'Paid' },
+          'pdf-library',
+          'File Library',
+          () => {
+            setSelectedStudyFile(file);
+            setStudyFileReturnScreen('pdfLibrary');
+            setActiveScreen('studyFile');
+          },
+        )}
       />,
     );
   }

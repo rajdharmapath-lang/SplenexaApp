@@ -19,7 +19,7 @@ const NOTIFICATIONS = [
     id: 'anatomy-pdf',
     type: 'pdf',
     title: 'New Anatomy PDF available',
-    message: 'Open the Anatomy study material in the PDF library.',
+    message: 'Open the Anatomy study material in the File Library.',
     isNew: true,
   },
   {

@@ -1,0 +1,374 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Feather, Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import typography from '../../theme/typography';
+import BottomNav from '../../components/BottomNav';
+import AppBackground from '../../components/AppBackground';
+import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
+import { fetchStudyFiles } from '../../services/studyFileService';
+
+function formatFileSize(fileSize) {
+  if (!Number.isFinite(fileSize) || fileSize <= 0) return '';
+  return fileSize >= 1024 * 1024
+    ? `${(fileSize / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(fileSize / 1024))} KB`;
+}
+
+export default function StudyFileLibraryScreen({
+  areaType,
+  title,
+  subtitle,
+  onBack,
+  onNavigate,
+  onNotificationPress,
+  onOpenSubject,
+  onOpenFile,
+}) {
+  const insets = useSafeAreaInsets();
+  const [files, setFiles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [search, setSearch] = useState('');
+  const [selectedSubject, setSelectedSubject] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    fetchStudyFiles(areaType)
+      .then((result) => {
+        if (active) setFiles(result);
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [areaType, reloadKey]);
+
+  const visibleSubjects = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return [...new Set(files.map((file) => file.subject))]
+      .filter((subject) => !query || subject.toLowerCase().includes(query))
+      .sort((left, right) => left.localeCompare(right));
+  }, [files, search]);
+
+  const visibleFiles = useMemo(() => files
+    .filter((file) => file.subject === selectedSubject)
+    .filter((file) => !search.trim() || file.materialTitle.toLowerCase().includes(search.trim().toLowerCase())),
+  [files, search, selectedSubject]);
+
+  const openSubject = useCallback((subject) => {
+    onOpenSubject?.({ name: subject, accessType: 'Paid' });
+    setSelectedSubject(subject);
+    setSearch('');
+  }, [onOpenSubject]);
+
+  return (
+    <AppBackground variant={areaType === 'pdf' ? 'pdf' : 'imageBank'}>
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 130 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={selectedSubject ? 'Back to subjects' : 'Back to Home'}
+            hitSlop={10}
+            onPress={() => selectedSubject ? setSelectedSubject(null) : onBack?.()}
+            style={styles.backButton}
+          >
+            <Feather name="chevron-left" size={30} color={theme.navy} />
+          </Pressable>
+          <View style={styles.headingGroup}>
+            <Text style={styles.title}>{selectedSubject || title}</Text>
+            <Text style={styles.subtitle}>{selectedSubject ? 'Study materials' : subtitle}</Text>
+          </View>
+          <View style={styles.headerSpacer} />
+        </View>
+
+        <GlassCard {...glassCardEffects} radius={18} contentStyle={styles.searchBar}>
+          <TextInput
+            accessibilityLabel={selectedSubject ? 'Search files' : 'Search subjects'}
+            autoCapitalize="none"
+            onChangeText={setSearch}
+            placeholder={selectedSubject ? 'Search files' : 'Search subjects'}
+            placeholderTextColor={theme.muted}
+            returnKeyType="search"
+            style={styles.searchInput}
+            value={search}
+          />
+        </GlassCard>
+
+        {loading ? (
+          <View style={styles.state}>
+            <ActivityIndicator color={theme.navy} />
+            <Text style={styles.stateText}>Loading study files…</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.state}>
+            <Text style={styles.stateTitle}>Unable to load files</Text>
+            <Text style={styles.stateText}>{loadError}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setReloadKey((key) => key + 1)}
+              style={styles.retryButton}
+            >
+              <Text style={styles.retryLabel}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : selectedSubject ? (
+          visibleFiles.length ? (
+            <View style={styles.list}>
+              {visibleFiles.map((file) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${file.materialTitle}`}
+                  key={file.id}
+                  onPress={() => onOpenFile?.(file)}
+                  style={({ pressed }) => [styles.filePressable, { opacity: pressed ? 0.88 : 1 }]}
+                >
+                  <GlassCard {...glassCardEffects} radius={20} contentStyle={styles.fileCard}>
+                    <View style={styles.fileIcon}>
+                      {file.mimeType === 'application/pdf'
+                        ? <Ionicons name="document-text-outline" size={25} color={theme.navy} />
+                        : <Feather name="image" size={24} color={theme.navy} />}
+                    </View>
+                    <View style={styles.fileInfo}>
+                      <Text style={styles.fileTitle}>{file.materialTitle}</Text>
+                      {file.description ? (
+                        <Text numberOfLines={2} style={styles.fileDescription}>{file.description}</Text>
+                      ) : null}
+                      <Text style={styles.fileMeta}>
+                        {[file.instructor, formatFileSize(file.fileSize)].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    <Feather name="chevron-right" size={20} color={theme.muted} />
+                  </GlassCard>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.state}>
+              <Text style={styles.stateTitle}>No files found</Text>
+              <Text style={styles.stateText}>Try another title or go back to subjects.</Text>
+            </View>
+          )
+        ) : visibleSubjects.length ? (
+          <View style={styles.subjectGrid}>
+            {visibleSubjects.map((subject) => {
+              const count = files.filter((file) => file.subject === subject).length;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${subject}, ${count} files`}
+                  key={subject}
+                  onPress={() => openSubject(subject)}
+                  style={({ pressed }) => [styles.subjectPressable, { opacity: pressed ? 0.9 : 1 }]}
+                >
+                  <GlassCard {...glassCardEffects} radius={22} contentStyle={styles.subjectCard}>
+                    <View style={styles.subjectIcon}>
+                      {areaType === 'pdf'
+                        ? <Ionicons name="document-text-outline" size={34} color={theme.navy} />
+                        : <Feather name="image" size={32} color={theme.navy} />}
+                    </View>
+                    <Text numberOfLines={2} style={styles.subjectName}>{subject}</Text>
+                    <Text style={styles.subjectCount}>{count} {count === 1 ? 'file' : 'files'}</Text>
+                  </GlassCard>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={styles.state}>
+            <Text style={styles.stateTitle}>No files available yet</Text>
+            <Text style={styles.stateText}>Published study materials will appear here.</Text>
+          </View>
+        )}
+      </ScrollView>
+
+      <BottomNav
+        active="home"
+        onNavigate={onNavigate}
+        onNotificationPress={onNotificationPress}
+      />
+    </AppBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: {
+    paddingHorizontal: 24,
+    gap: 16,
+  },
+  header: {
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backButton: {
+    width: 44,
+    height: 48,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  headingGroup: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  title: {
+    color: theme.navy,
+    fontSize: 26,
+    textAlign: 'center',
+    fontFamily: typography.fontFamily.bold,
+  },
+  subtitle: {
+    marginTop: 2,
+    color: theme.muted,
+    fontSize: 14,
+    fontFamily: typography.fontFamily.regular,
+  },
+  headerSpacer: {
+    width: 44,
+  },
+  searchBar: {
+    minHeight: 50,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
+  searchInput: {
+    color: theme.navy,
+    fontSize: 16,
+    fontFamily: typography.fontFamily.regular,
+  },
+  subjectGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  subjectPressable: {
+    width: '48%',
+    minWidth: '47%',
+    flexGrow: 1,
+  },
+  subjectCard: {
+    minHeight: 146,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 14,
+  },
+  subjectIcon: {
+    width: 54,
+    height: 54,
+    marginBottom: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: 'rgba(170,220,245,0.35)',
+  },
+  subjectName: {
+    color: theme.navy,
+    fontSize: 16,
+    textAlign: 'center',
+    fontFamily: typography.fontFamily.bold,
+  },
+  subjectCount: {
+    marginTop: 4,
+    color: theme.muted,
+    fontSize: 13,
+    fontFamily: typography.fontFamily.regular,
+  },
+  list: {
+    gap: 12,
+  },
+  filePressable: {
+    width: '100%',
+  },
+  fileCard: {
+    minHeight: 94,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    gap: 12,
+  },
+  fileIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: 'rgba(170,220,245,0.35)',
+  },
+  fileInfo: {
+    flex: 1,
+  },
+  fileTitle: {
+    color: theme.navy,
+    fontSize: 16,
+    fontFamily: typography.fontFamily.bold,
+  },
+  fileDescription: {
+    marginTop: 4,
+    color: theme.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: typography.fontFamily.regular,
+  },
+  fileMeta: {
+    marginTop: 5,
+    color: theme.muted,
+    fontSize: 12,
+    fontFamily: typography.fontFamily.regular,
+  },
+  state: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 36,
+    gap: 10,
+  },
+  stateTitle: {
+    color: theme.navy,
+    fontSize: 18,
+    textAlign: 'center',
+    fontFamily: typography.fontFamily.bold,
+  },
+  stateText: {
+    color: theme.muted,
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    fontFamily: typography.fontFamily.regular,
+  },
+  retryButton: {
+    marginTop: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    backgroundColor: theme.navy,
+  },
+  retryLabel: {
+    color: '#fff',
+    fontSize: 14,
+    fontFamily: typography.fontFamily.bold,
+  },
+});
