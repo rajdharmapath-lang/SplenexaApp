@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -17,28 +18,7 @@ import BottomNav from '../../components/BottomNav';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import AppBackground from '../../components/AppBackground';
 import { getSubjectKey, SUBJECT_CARDS } from '../../data/subjectCards';
-
-const VIDEO_COUNTS = {
-  anatomy: 12,
-  physiology: 10,
-  biochemistry: 8,
-  microbiology: 9,
-  pathology: 11,
-  pharmacology: 14,
-  forensicmedicine: 0,
-  psm: 0,
-  ophthalmology: 0,
-  ent: 0,
-  internalmedicine: 0,
-  surgery: 7,
-  obsgyne: 0,
-  pediatrics: 0,
-  anesthesia: 0,
-  dermatology: 0,
-  psychiatry: 0,
-  orthopedics: 0,
-  radiology: 6,
-};
+import { fetchVideos } from '../../services/studyFileService';
 
 const VIDEO_SUBJECT_ORDER = [
   'anatomy',
@@ -63,11 +43,7 @@ const VIDEO_SUBJECT_ORDER = [
 ];
 
 const SUBJECTS = [...SUBJECT_CARDS]
-  .sort((left, right) => VIDEO_SUBJECT_ORDER.indexOf(left.key) - VIDEO_SUBJECT_ORDER.indexOf(right.key))
-  .map((subject) => ({
-    ...subject,
-    count: VIDEO_COUNTS[getSubjectKey(subject.key)] ?? 0,
-  }));
+  .sort((left, right) => VIDEO_SUBJECT_ORDER.indexOf(left.key) - VIDEO_SUBJECT_ORDER.indexOf(right.key));
 
 const SIDE = 20;
 const GAP = 10;
@@ -116,13 +92,64 @@ export default function VideoLibraryScreen({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [searchQuery, setSearchQuery] = useState('');
+  const [videos, setVideos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const cardWidth = (width - SIDE * 2 - GAP) / 2;
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    fetchVideos()
+      .then((result) => {
+        if (active) setVideos(result);
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
   const visibleSubjects = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return query
-      ? SUBJECTS.filter((subject) => subject.name.toLowerCase().includes(query))
-      : SUBJECTS;
-  }, [searchQuery]);
+    return SUBJECTS
+      .map((subject) => {
+        const subjectVideos = videos.filter(
+          (video) => getSubjectKey(video.subject) === getSubjectKey(subject.key),
+        );
+        return { ...subject, count: subjectVideos.length, subjectVideos };
+      })
+      .filter((subject) =>
+        !query ||
+        subject.name.toLowerCase().includes(query) ||
+        subject.subjectVideos.some((video) => video.title.toLowerCase().includes(query)),
+      );
+  }, [searchQuery, videos]);
+
+  const openSubject = (subject) => {
+    const subjectVideos = subject.subjectVideos.map((video) => ({
+      ...video,
+      doctor: {
+        name: video.instructor || 'Splenexa Faculty',
+        role: video.subject,
+      },
+      duration: video.durationSeconds
+        ? `${Math.floor(video.durationSeconds / 60)}:${String(video.durationSeconds % 60).padStart(2, '0')}`
+        : '—:—',
+      thumbnail: video.thumbnailUrl ? { uri: video.thumbnailUrl } : null,
+      accessType: 'Paid',
+      type: video.featuredVideo ? 'featured' : 'lesson',
+      progress: 0,
+    }));
+    onOpenSubject?.({ ...subject, videos: subjectVideos });
+  };
 
   return (
     <AppBackground variant="videos">
@@ -179,21 +206,44 @@ export default function VideoLibraryScreen({
           ) : null}
         </GlassCard>
 
-        {visibleSubjects.length ? (
+        {loading ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator color={theme.navy} />
+            <Text style={styles.emptyStateMessage}>Loading videos…</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateTitle}>Unable to load videos</Text>
+            <Text style={styles.emptyStateMessage}>{loadError}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setReloadKey((key) => key + 1)}
+              style={styles.retryButton}
+            >
+              <Text style={styles.retryLabel}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : visibleSubjects.length ? (
           <View style={styles.subjectGrid}>
             {visibleSubjects.map((subject) => (
               <VideoSubjectCard
                 key={subject.key}
                 subject={subject}
                 width={cardWidth}
-                onPress={onOpenSubject}
+                onPress={openSubject}
               />
             ))}
           </View>
         ) : (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyStateTitle}>No subjects found</Text>
-            <Text style={styles.emptyStateMessage}>Try a different search.</Text>
+            <Text style={styles.emptyStateTitle}>
+              {videos.length ? 'No subjects found' : 'No videos available yet'}
+            </Text>
+            <Text style={styles.emptyStateMessage}>
+              {videos.length
+                ? 'Try a different search.'
+                : 'Published video lessons will appear here.'}
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -325,5 +375,17 @@ const styles = StyleSheet.create({
     color: theme.muted,
     fontSize: 15,
     fontFamily: typography.fontFamily.regular,
+  },
+  retryButton: {
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.65)',
+  },
+  retryLabel: {
+    color: theme.navy,
+    fontSize: 14,
+    fontFamily: typography.fontFamily.semiBold,
   },
 });

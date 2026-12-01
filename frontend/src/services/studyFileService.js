@@ -69,6 +69,35 @@ export async function fetchStudyFiles(areaType) {
   return result.files;
 }
 
+export async function fetchVideos() {
+  const result = await request('/api/videos');
+  if (
+    !result ||
+    !Array.isArray(result.videos) ||
+    result.videos.some((video) =>
+      typeof video.id !== 'string' ||
+      typeof video.title !== 'string' ||
+      typeof video.subject !== 'string' ||
+      typeof video.thumbnailUrl !== 'string',
+    )
+  ) {
+    throw new Error('Video Library API returned invalid video data.');
+  }
+  return result.videos;
+}
+
+export async function fetchVideoContent(videoId) {
+  const result = await request(`/api/videos/${encodeURIComponent(videoId)}/content`);
+  if (
+    !result ||
+    typeof result.url !== 'string' ||
+    typeof result.mimeType !== 'string'
+  ) {
+    throw new Error('Video Library API returned invalid video access details.');
+  }
+  return result;
+}
+
 export async function fetchStudyFileContent(fileId, download = false) {
   const result = await request(
     `/api/study-files/${encodeURIComponent(fileId)}/content${download ? '?download=true' : ''}`,

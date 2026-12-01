@@ -16,6 +16,7 @@ import GrandTestResultScreen, { AnswerReviewScreen } from '../screens/testSeries
 import ImageBasedTestResultScreen from '../screens/testSeries/ImageBasedTestResultScreen';
 import VideoLibraryScreen from '../screens/learning/VideoLibraryScreen';
 import AnatomyVideoCardScreen from '../screens/learning/video/anatomy/videocard';
+import VideoPlaybackScreen from '../screens/learning/VideoPlaybackScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import MyAttemptsScreen from '../screens/profile/MyAttemptsScreen';
 import PerformanceScreen from '../screens/profile/PerformanceScreen';
@@ -130,6 +131,8 @@ export default function MainTabs({
   const [libraryReturnScreen, setLibraryReturnScreen] = useState('home');
   const [notificationReturnScreen, setNotificationReturnScreen] = useState('home');
   const [videoTopicReturnScreen, setVideoTopicReturnScreen] = useState('videos');
+  const [videoSubjectVideos, setVideoSubjectVideos] = useState([]);
+  const [selectedVideo, setSelectedVideo] = useState(null);
   const [questionTitle, setQuestionTitle] = useState('');
   const [questionReturnScreen, setQuestionReturnScreen] = useState('testSeries');
   const [questionBackScreen, setQuestionBackScreen] = useState('testSeriesTests');
@@ -892,6 +895,7 @@ export default function MainTabs({
       activeScreen !== 'question' &&
       activeScreen !== 'grandTestResult' &&
       activeScreen !== 'videoTopic' &&
+      activeScreen !== 'videoPlayer' &&
       activeScreen !== 'imageBasedTestResult' &&
       activeScreen !== 'subjectWiseTestResult'
     ) {
@@ -928,6 +932,8 @@ export default function MainTabs({
                   ? 'home'
                 : activeScreen === 'videoTopic'
                   ? videoTopicReturnScreen
+                  : activeScreen === 'videoPlayer'
+                    ? 'videoTopic'
                   : activeScreen === 'preview'
                     ? previewReturnScreen
                     : activeScreen === 'studyFile'
@@ -1299,9 +1305,8 @@ export default function MainTabs({
     switch (notificationId) {
       case 'anatomy-video':
         openProductIfEntitled('video-library', 'Videos', () => {
-          setVideoSubjectTitle('Anatomy');
-          setVideoTopicReturnScreen('notifications');
-          setActiveScreen('videoTopic');
+          setLibraryReturnScreen('notifications');
+          setActiveScreen('videos');
         });
         break;
       case 'anatomy-pdf':
@@ -1748,6 +1753,8 @@ export default function MainTabs({
         onNotificationPress={onNotificationPress}
         onOpenSubject={(subject) => {
           setVideoSubjectTitle(subject.name);
+          setVideoSubjectVideos(subject.videos || []);
+          setVideoTopicReturnScreen('videos');
           setActiveScreen('videoTopic');
         }}
       />,
@@ -1758,13 +1765,28 @@ export default function MainTabs({
     return withAppAlert(
       <AnatomyVideoCardScreen
         title={videoSubjectTitle}
+        videos={videoSubjectVideos}
         onBack={() => setActiveScreen(videoTopicReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         hasProductAccess={isProductUnlocked('video-library')}
         onPlay={(video) =>
           openResourceSubject(video, 'video-library', 'Videos', () =>
-            openPreview(video, `${videoSubjectTitle} Videos`, 'videoTopic'))}
+            {
+              setSelectedVideo(video);
+              setActiveScreen('videoPlayer');
+            })}
+      />,
+    );
+  }
+
+  if (activeScreen === 'videoPlayer' && selectedVideo) {
+    return withAppAlert(
+      <VideoPlaybackScreen
+        video={selectedVideo}
+        onBack={() => setActiveScreen('videoTopic')}
+        onNavigate={onNavigate}
+        onNotificationPress={onNotificationPress}
       />,
     );
   }
