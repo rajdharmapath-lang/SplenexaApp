@@ -12,12 +12,13 @@ import QBankScreen, { toQuestion } from '../screens/testSeries/QBankScreen';
 import SubjectWiseTestScreen from '../screens/testSeries/SubjectWiseTestScreen';
 import TestSeriesScreen from '../screens/testSeries/TestSeriesScreen';
 import QuestionScreen from '../screens/testSeries/QuestionScreen';
-import GrandTestResultScreen from '../screens/testSeries/GrandTestResultScreen';
+import GrandTestResultScreen, { AnswerReviewScreen } from '../screens/testSeries/GrandTestResultScreen';
 import ImageBasedTestResultScreen from '../screens/testSeries/ImageBasedTestResultScreen';
 import VideoLibraryScreen from '../screens/learning/VideoLibraryScreen';
 import AnatomyVideoCardScreen from '../screens/learning/video/anatomy/videocard';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import MyAttemptsScreen from '../screens/profile/MyAttemptsScreen';
+import PerformanceScreen from '../screens/profile/PerformanceScreen';
 import BookmarksScreen from '../screens/profile/BookmarksScreen';
 import BookmarkDetailScreen from '../screens/profile/BookmarkDetailScreen';
 import PreviewDetailScreen from '../screens/PreviewDetailScreen';
@@ -26,7 +27,11 @@ import DailyQuestionScreen from '../screens/home/DailyQuestionScreen';
 import CheckoutScreen from '../screens/checkout/CheckoutScreen';
 import { fetchQuestionBank } from '../services/questionBankService';
 import { fetchUserEntitlements } from '../services/paymentService';
-import { consumeAssessmentReset } from '../services/authService';
+import {
+  consumeAssessmentReset,
+  fetchAssessmentLeaderboard,
+  submitAssessmentResult,
+} from '../services/authService';
 
 const TEST_LOCKS_STORAGE_KEY = 'splenexa.test-locks.v1';
 const TEST_HISTORY_STORAGE_KEY = 'splenexa.test-history.v1';
@@ -152,6 +157,7 @@ export default function MainTabs({
   const [appAlert, setAppAlert] = useState(null);
   const [resultData, setResultData] = useState(null);
   const [resultTestTitle, setResultTestTitle] = useState('Grand Test 4');
+  const [answerReviewReturnScreen, setAnswerReviewReturnScreen] = useState('grandTestResult');
   const [resultSubjectName, setResultSubjectName] = useState('Anatomy');
   const [videoSubjectTitle, setVideoSubjectTitle] = useState('Anatomy');
   const attemptHistoryRef = useRef([]);
@@ -503,6 +509,54 @@ export default function MainTabs({
     return save;
   };
 
+  const refreshAssessmentLeaderboard = async (assessmentId, testKey, submission) => {
+    let response;
+    try {
+      response = submission
+        ? await submitAssessmentResult(
+          assessmentId,
+          submission.answers,
+          submission.timeSpentSeconds,
+        )
+        : await fetchAssessmentLeaderboard(assessmentId);
+    } catch (error) {
+      console.error('Unable to update the assessment leaderboard.', error);
+      setResultData((current) => current?.assessmentId === assessmentId
+        ? {
+          ...current,
+          leaderboardLoading: false,
+          leaderboardError: submission
+            ? 'Leaderboard is unavailable. Your result is saved on this device; reopen it to try again.'
+            : 'Leaderboard is unavailable. Reopen this result to try again.',
+        }
+        : current);
+      return;
+    }
+
+    const leaderboardResult = {
+      rank: response.rank,
+      leaderboard: response.leaderboard,
+      leaderboardLoading: false,
+      leaderboardError: null,
+    };
+    setResultData((current) => current?.assessmentId === assessmentId
+      ? { ...current, ...leaderboardResult }
+      : current);
+
+    const completedAttempt = attemptHistoryRef.current.find((item) => item.key === testKey);
+    if (completedAttempt?.status === 'completed' && completedAttempt.result?.assessmentId === assessmentId) {
+      try {
+        await saveAttemptHistory({
+          ...completedAttempt,
+          result: { ...completedAttempt.result, ...leaderboardResult },
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        console.error('Unable to save the assessment leaderboard.', error);
+      }
+    }
+  };
+
   const removeAttemptHistory = (key) => {
     const save = historySaveQueueRef.current.then(async () => {
       const nextHistory = attemptHistoryRef.current.filter((item) => item.key !== key);
@@ -829,6 +883,7 @@ export default function MainTabs({
       activeScreen !== 'checkout' &&
       activeScreen !== 'profile' &&
       activeScreen !== 'attempts' &&
+      activeScreen !== 'performance' &&
       activeScreen !== 'bookmarks' &&
       activeScreen !== 'bookmarkDetail' &&
       activeScreen !== 'dailyQuestion' &&
@@ -863,6 +918,8 @@ export default function MainTabs({
               ? 'home'
               : activeScreen === 'attempts'
                 ? 'profile'
+                : activeScreen === 'performance'
+                  ? 'profile'
                 : activeScreen === 'bookmarks'
                   ? 'profile'
                 : activeScreen === 'bookmarkDetail'
@@ -910,9 +967,9 @@ export default function MainTabs({
   };
 
   const isProductUnlocked = (productId) =>
-    entitlementsLoaded &&
-    !entitlementsLoadError &&
-    entitledProductIds.has(productId);
+    (entitlementsLoaded &&
+      !entitlementsLoadError &&
+      entitledProductIds.has(productId));
 
   const openResourceSubject = (subject, productId, productName, onOpen) => {
     const open = () => {
@@ -1073,12 +1130,18 @@ export default function MainTabs({
         }
         const totalQuestions = Number(previousAttempt.totalQuestions ?? previousAttempt.total ?? test.totalQuestions) || 0;
         const marksPerQuestion = test.marksEnabled ? Number(test.marksPerQuestion) || 0 : 1;
+        const previousScore = Number(savedResult?.score ?? previousAttempt.score) || 0;
+        const previousTotalMarks = Number(savedResult?.total) ||
+          Number(previousAttempt.totalMarks) ||
+          totalQuestions * marksPerQuestion;
+        const previousSubjectPercent = previousTotalMarks > 0
+          ? Math.round(Math.max(0, Math.min(100, (previousScore / previousTotalMarks) * 100)) * 10) / 10
+          : null;
         const fallbackResult = {
           testTitle: previousAttempt.title || test.title,
           subtitle: 'Previous attempt result',
-          score: Number(previousAttempt.score) || 0,
-          total: Number(previousAttempt.totalMarks) ||
-            totalQuestions * marksPerQuestion,
+          score: previousScore,
+          total: previousTotalMarks,
           totalQuestions,
           rank: null,
           accuracy: previousAttempt.accuracy || 'Not recorded',
@@ -1089,7 +1152,9 @@ export default function MainTabs({
           unscored: previousAttempt.unscored ?? 'Not recorded',
           unanswered: previousAttempt.unanswered ?? 'Not recorded',
           isEvaluated: true,
-          subjects: [],
+          subjects: subject && previousSubjectPercent !== null
+            ? [{ name: subject.name, percent: previousSubjectPercent }]
+            : [],
           leaderboard: [],
         };
         const savedReviewAnswers = savedResult?.questionReviewAnswers;
@@ -1141,10 +1206,16 @@ export default function MainTabs({
           incorrect: savedResult?.incorrect ?? fallbackResult.incorrect,
           unscored: savedResult?.unscored ?? fallbackResult.unscored,
           unanswered: savedResult?.unanswered ?? fallbackResult.unanswered,
-          subjects: Array.isArray(savedResult?.subjects) ? savedResult.subjects : [],
+          subjects: Array.isArray(savedResult?.subjects) && savedResult.subjects.length
+            ? savedResult.subjects
+            : fallbackResult.subjects,
           leaderboard: Array.isArray(savedResult?.leaderboard) ? savedResult.leaderboard : [],
           questionReview,
           questionReviewUnavailable,
+          assessmentId: String(test.id),
+          isScheduledAssessment: true,
+          leaderboardLoading: true,
+          leaderboardError: null,
         };
         setQuestionBackScreen(activeScreen);
         setQuestionReturnScreen('questionBankTest');
@@ -1153,6 +1224,7 @@ export default function MainTabs({
         setResultTestTitle(test.title);
         setResultData(resultForDisplay);
         setActiveScreen('grandTestResult');
+        void refreshAssessmentLeaderboard(String(test.id), testKey);
         return;
       }
 
@@ -1183,6 +1255,8 @@ export default function MainTabs({
         resetAuthorized,
         questionConfig: {
           questions: testQuestions.map(toQuestion),
+          subjectName: subject.name,
+          assessmentId: isScheduledAssessment ? String(test.id) : null,
           reviewEnabled: Boolean(product.isReviewEnabled),
           revealAnswersImmediately: Boolean(product.isReviewEnabled),
           revealAnswersAfterCompletion: !Boolean(product.isReviewEnabled),
@@ -1265,6 +1339,9 @@ export default function MainTabs({
   const finishTest = async (evaluatedResult) => {
     const testKey = questionTestKey || `${questionReturnScreen}:${questionTitle}`;
     const existing = attemptHistoryRef.current.find((item) => item.key === testKey);
+    const subjectPercent = evaluatedResult.total > 0
+      ? Math.round(Math.max(0, Math.min(100, (evaluatedResult.score / evaluatedResult.total) * 100)) * 10) / 10
+      : 0;
     const savedResult = {
       testTitle: questionTitle,
       subtitle: evaluatedResult.subtitle,
@@ -1280,8 +1357,12 @@ export default function MainTabs({
       unscored: evaluatedResult.unscored,
       unanswered: evaluatedResult.unanswered,
       isEvaluated: true,
-      subjects: [],
+      subjects: questionConfig?.subjectName
+        ? [{ name: questionConfig.subjectName, percent: subjectPercent }]
+        : [],
       leaderboard: [],
+      assessmentId: questionConfig?.assessmentId ?? null,
+      isScheduledAssessment: Boolean(questionConfig?.assessmentId),
       ...(questionConfig?.includeQuestionReviewOnFinish &&
       Array.isArray(evaluatedResult.questionReview)
         ? {
@@ -1338,7 +1419,13 @@ export default function MainTabs({
     }
 
     setResultTestTitle(questionTitle);
-    setResultData(evaluatedResult);
+    setResultData({
+      ...evaluatedResult,
+      ...savedResult,
+      questionReview: evaluatedResult.questionReview,
+      leaderboardLoading: Boolean(questionConfig?.assessmentId),
+      leaderboardError: null,
+    });
     if (questionReturnScreen === 'subjectWiseTest') {
       setActiveScreen('subjectWiseTestResult');
       return;
@@ -1346,6 +1433,13 @@ export default function MainTabs({
     setActiveScreen(
       questionReturnScreen === 'imageBasedTest' ? 'imageBasedTestResult' : 'grandTestResult',
     );
+    if (questionConfig?.assessmentId && evaluatedResult.assessmentSubmission) {
+      void refreshAssessmentLeaderboard(
+        questionConfig.assessmentId,
+        testKey,
+        evaluatedResult.assessmentSubmission,
+      );
+    }
   };
 
   const cancelTest = async () => {
@@ -1410,6 +1504,21 @@ export default function MainTabs({
       openNotifications();
     }
   };
+
+  const openAnswerReview = (returnScreen) => {
+    setAnswerReviewReturnScreen(returnScreen);
+    setActiveScreen('answerReview');
+  };
+
+  if (activeScreen === 'answerReview') {
+    return (
+      <AnswerReviewScreen
+        questions={resultData?.questionReview}
+        unavailable={resultData?.questionReviewUnavailable}
+        onBack={() => setActiveScreen(answerReviewReturnScreen)}
+      />
+    );
+  }
 
   if (activeScreen === 'preview') {
     return withAppAlert(
@@ -1489,7 +1598,7 @@ export default function MainTabs({
         onBack={() => setActiveScreen(
           questionReturnScreen === 'questionBankTest' ? questionBackScreen : 'grandTest',
         )}
-        onReviewQuestions={() => setActiveScreen('question')}
+        onReviewQuestions={() => openAnswerReview('grandTestResult')}
       />
     );
   }
@@ -1501,7 +1610,7 @@ export default function MainTabs({
         testTitle={resultTestTitle}
         userName={userName}
         onBack={() => setActiveScreen('imageBasedTest')}
-        onReviewQuestions={() => setActiveScreen('question')}
+        onReviewQuestions={() => openAnswerReview('imageBasedTestResult')}
       />
     );
   }
@@ -1515,7 +1624,7 @@ export default function MainTabs({
         testTitle={resultTestTitle}
         userName={userName}
         onBack={() => setActiveScreen('subjectWiseTest')}
-        onReviewQuestions={() => setActiveScreen('question')}
+        onReviewQuestions={() => openAnswerReview('subjectWiseTestResult')}
       />
     );
   }
@@ -1589,16 +1698,18 @@ export default function MainTabs({
         onOpenSubject={(subject) => {
           openResourceSubject(subject, 'image-based-test', 'Image Bank', () => {});
         }}
-        onOpenFile={(file) => openResourceSubject(
-          { accessType: 'Paid' },
-          'image-based-test',
-          'Image Bank',
-          () => {
-            setSelectedStudyFile(file);
-            setStudyFileReturnScreen('imageBank');
-            setActiveScreen('studyFile');
-          },
-        )}
+        onOpenFile={(file) =>
+          openResourceSubject(
+            { accessType: 'Paid' },
+            'image-based-test',
+            'Image Bank',
+            () => {
+              setSelectedStudyFile(file);
+              setStudyFileReturnScreen('imageBank');
+              setActiveScreen('studyFile');
+            },
+          )
+        }
       />,
     );
   }
@@ -1613,16 +1724,18 @@ export default function MainTabs({
         onOpenSubject={(subject) => {
           openResourceSubject(subject, 'pdf-library', 'File Library', () => {});
         }}
-        onOpenFile={(file) => openResourceSubject(
-          { accessType: 'Paid' },
-          'pdf-library',
-          'File Library',
-          () => {
-            setSelectedStudyFile(file);
-            setStudyFileReturnScreen('pdfLibrary');
-            setActiveScreen('studyFile');
-          },
-        )}
+        onOpenFile={(file) =>
+          openResourceSubject(
+            { accessType: 'Paid' },
+            'pdf-library',
+            'File Library',
+            () => {
+              setSelectedStudyFile(file);
+              setStudyFileReturnScreen('pdfLibrary');
+              setActiveScreen('studyFile');
+            },
+          )
+        }
       />,
     );
   }
@@ -1678,7 +1791,7 @@ export default function MainTabs({
         onNavigate={onNavigate}
         onNotificationPress={() => openNotifications('profile')}
         onOpenAttempts={() => setActiveScreen('attempts')}
-        onOpenPerformance={() => openPreview('Performance', 'Performance', 'profile')}
+        onOpenPerformance={() => setActiveScreen('performance')}
         onOpenAnnotatedFiles={() => openPreview('Annotated Files', 'Annotated Files', 'profile')}
         onOpenBookmarks={() => setActiveScreen('bookmarks')}
         onSaveEmail={onSaveEmail}
@@ -1695,6 +1808,19 @@ export default function MainTabs({
         onBack={() => setActiveScreen('profile')}
         onNavigate={onNavigate}
         onNotificationPress={() => openNotifications('attempts')}
+      />
+    );
+  }
+
+  if (activeScreen === 'performance') {
+    return (
+      <PerformanceScreen
+        attempts={attemptHistory}
+        loading={!attemptHistoryLoaded}
+        loadError={attemptHistoryLoadError}
+        onBack={() => setActiveScreen('profile')}
+        onNavigate={onNavigate}
+        onNotificationPress={() => openNotifications('performance')}
       />
     );
   }

@@ -149,6 +149,66 @@ export async function consumeAssessmentReset(assessmentId) {
   return response.consumed;
 }
 
+function validateAssessmentLeaderboard(response) {
+  if (
+    !response ||
+    (response.rank !== null && !Number.isInteger(response.rank)) ||
+    !Array.isArray(response.leaderboard)
+  ) {
+    throw new Error('The backend returned an invalid assessment leaderboard.');
+  }
+  const leaderboard = response.leaderboard.map((item) => {
+    const score = Number(item?.score);
+    const total = Number(item?.total);
+    const percent = Number(item?.percent);
+    if (
+      typeof item?.name !== 'string' ||
+      !Number.isFinite(score) ||
+      !Number.isFinite(total) ||
+      !Number.isFinite(percent) ||
+      !Number.isInteger(item.rank) ||
+      item.rank < 1
+    ) {
+      throw new Error('The backend returned an invalid assessment leaderboard entry.');
+    }
+    return { name: item.name, score, total, percent, rank: item.rank };
+  });
+  return { rank: response.rank, leaderboard };
+}
+
+export async function submitAssessmentResult(assessmentId, answers, timeSpentSeconds) {
+  const normalizedAssessmentId = String(assessmentId || '').trim();
+  if (
+    !normalizedAssessmentId ||
+    normalizedAssessmentId.length > 128 ||
+    !Array.isArray(answers) ||
+    !Number.isInteger(timeSpentSeconds)
+  ) {
+    throw new Error('The completed assessment result is invalid.');
+  }
+  const token = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!token) throw new Error('Sign in before submitting an assessment result.');
+  const response = await request(
+    `/api/user/assessments/${encodeURIComponent(normalizedAssessmentId)}/results`,
+    { method: 'POST', body: { answers, timeSpentSeconds }, token },
+  );
+  return validateAssessmentLeaderboard(response);
+}
+
+export async function fetchAssessmentLeaderboard(assessmentId) {
+  const normalizedAssessmentId = String(assessmentId || '').trim();
+  if (!normalizedAssessmentId || normalizedAssessmentId.length > 128) {
+    throw new Error('A valid assessment ID is required.');
+  }
+  const token = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!token) throw new Error('Sign in before loading the assessment leaderboard.');
+  const response = await request(
+    `/api/user/assessments/${encodeURIComponent(normalizedAssessmentId)}/leaderboard`,
+    { token },
+  );
+  return validateAssessmentLeaderboard(response);
+}
+
 async function requestUserProfile(token) {
   const { user } = await request('/api/user/me', { token });
   return user;

@@ -52,6 +52,7 @@ import * as pdfjsLib from ${safeJson(pdfjsUrl)};
 pdfjsLib.GlobalWorkerOptions.workerSrc=${safeJson(workerUrl)};
 const sourceUrl=${safeJson(url)};
 let documentHandle=null;let currentPage=1;let currentHighlights=[];
+let swipeStart=null;
 function send(value){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(value))}
 function drawMarks(){
  const page=document.querySelector('.page');if(!page)return;
@@ -103,6 +104,18 @@ function reportSelection(){
 }
 document.addEventListener('mouseup',reportSelection);
 document.addEventListener('touchend',reportSelection);
+document.addEventListener('touchstart',event=>{
+ if(event.touches.length!==1||document.getElementById('toolbar').contains(event.target)){swipeStart=null;return}
+ const touch=event.touches[0];swipeStart={x:touch.clientX,y:touch.clientY};
+},{passive:true});
+document.addEventListener('touchend',event=>{
+ if(!swipeStart||event.changedTouches.length!==1){swipeStart=null;return}
+ const touch=event.changedTouches[0];const deltaX=touch.clientX-swipeStart.x;const deltaY=touch.clientY-swipeStart.y;swipeStart=null;
+ if(Math.abs(deltaX)<60||Math.abs(deltaX)<Math.abs(deltaY)*1.25)return;
+ const selection=window.getSelection();if(selection&&!selection.isCollapsed)return;
+ showPage(currentPage+(deltaX<0?1:-1));
+});
+document.addEventListener('touchcancel',()=>{swipeStart=null});
 pdfjsLib.getDocument({url:sourceUrl}).promise.then(async value=>{documentHandle=value;await showPage(1)}).catch(error=>{document.getElementById('error').textContent='Unable to display this file: '+error.message;send({type:'error',message:error.message})});
 </script></body></html>`;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -15,6 +16,7 @@ import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
+import { getSubjectKey, SUBJECT_CARDS } from '../../data/subjectCards';
 import { fetchStudyFiles } from '../../services/studyFileService';
 
 function formatFileSize(fileSize) {
@@ -63,13 +65,18 @@ export default function StudyFileLibraryScreen({
 
   const visibleSubjects = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return [...new Set(files.map((file) => file.subject))]
+    const subjectsByKey = new Map(SUBJECT_CARDS.map(({ key, name }) => [key, name]));
+    files.forEach((file) => {
+      const key = getSubjectKey(file.subject);
+      if (!subjectsByKey.has(key)) subjectsByKey.set(key, file.subject);
+    });
+    return [...subjectsByKey.values()]
       .filter((subject) => !query || subject.toLowerCase().includes(query))
       .sort((left, right) => left.localeCompare(right));
   }, [files, search]);
 
   const visibleFiles = useMemo(() => files
-    .filter((file) => file.subject === selectedSubject)
+    .filter((file) => getSubjectKey(file.subject) === getSubjectKey(selectedSubject))
     .filter((file) => !search.trim() || file.materialTitle.toLowerCase().includes(search.trim().toLowerCase())),
   [files, search, selectedSubject]);
 
@@ -177,7 +184,9 @@ export default function StudyFileLibraryScreen({
         ) : visibleSubjects.length ? (
           <View style={styles.subjectGrid}>
             {visibleSubjects.map((subject) => {
-              const count = files.filter((file) => file.subject === subject).length;
+              const subjectKey = getSubjectKey(subject);
+              const count = files.filter((file) => getSubjectKey(file.subject) === subjectKey).length;
+              const subjectImage = SUBJECT_CARDS.find((card) => card.key === subjectKey)?.image;
               return (
                 <Pressable
                   accessibilityRole="button"
@@ -187,10 +196,20 @@ export default function StudyFileLibraryScreen({
                   style={({ pressed }) => [styles.subjectPressable, { opacity: pressed ? 0.9 : 1 }]}
                 >
                   <GlassCard {...glassCardEffects} radius={22} contentStyle={styles.subjectCard}>
-                    <View style={styles.subjectIcon}>
-                      {areaType === 'pdf'
-                        ? <Ionicons name="document-text-outline" size={34} color={theme.navy} />
-                        : <Feather name="image" size={32} color={theme.navy} />}
+                    <View style={styles.subjectVisual}>
+                      {subjectImage ? (
+                        <Image
+                          source={subjectImage}
+                          resizeMode="contain"
+                          style={styles.subjectImage}
+                        />
+                      ) : (
+                        <View style={styles.subjectIcon}>
+                          {areaType === 'pdf'
+                            ? <Ionicons name="document-text-outline" size={34} color={theme.navy} />
+                            : <Feather name="image" size={32} color={theme.navy} />}
+                        </View>
+                      )}
                     </View>
                     <Text numberOfLines={2} style={styles.subjectName}>{subject}</Text>
                     <Text style={styles.subjectCount}>{count} {count === 1 ? 'file' : 'files'}</Text>
@@ -272,19 +291,29 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   subjectCard: {
-    minHeight: 146,
+    minHeight: 190,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 14,
+    padding: 12,
+  },
+  subjectVisual: {
+    width: 108,
+    height: 108,
+    marginBottom: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   subjectIcon: {
     width: 54,
     height: 54,
-    marginBottom: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 16,
     backgroundColor: 'rgba(170,220,245,0.35)',
+  },
+  subjectImage: {
+    width: 104,
+    height: 104,
   },
   subjectName: {
     color: theme.navy,

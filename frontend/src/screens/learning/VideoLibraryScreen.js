@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -10,56 +11,66 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import Svg, { Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import AppBackground from '../../components/AppBackground';
+import { getSubjectKey, SUBJECT_CARDS } from '../../data/subjectCards';
 
-const SUBJECTS = [
-  { key: 'anatomy', name: 'Anatomy', count: 12 },
-  { key: 'physiology', name: 'Physiology', count: 10 },
-  { key: 'biochemistry', name: 'Biochemistry', count: 8 },
-  { key: 'microbiology', name: 'Microbiology', count: 9 },
-  { key: 'pathology', name: 'Pathology', count: 11 },
-  { key: 'pharmacology', name: 'Pharmacology', count: 14 },
-  { key: 'forensic-medicine', name: 'Forensic Medicine', count: 0 },
-  { key: 'psm', name: 'PSM', count: 0 },
-  { key: 'ophthalmology', name: 'Ophthalmology', count: 0 },
-  { key: 'ent', name: 'ENT', count: 0 },
-  { key: 'medicine', name: 'Medicine', count: 0 },
-  { key: 'surgery', name: 'Surgery', count: 7 },
-  { key: 'obs-and-gynae', name: 'Obs and Gynae', count: 0 },
-  { key: 'pediatrics', name: 'Pediatrics', count: 0 },
-  { key: 'anaesthesia', name: 'Anaesthesia', count: 0 },
-  { key: 'dermatology', name: 'Dermatology', count: 0 },
-  { key: 'psychiatry', name: 'Psychiatry', count: 0 },
-  { key: 'orthopaedics', name: 'Orthopaedics', count: 0 },
-  { key: 'radiology', name: 'Radiology', count: 6 },
+const VIDEO_COUNTS = {
+  anatomy: 12,
+  physiology: 10,
+  biochemistry: 8,
+  microbiology: 9,
+  pathology: 11,
+  pharmacology: 14,
+  forensicmedicine: 0,
+  psm: 0,
+  ophthalmology: 0,
+  ent: 0,
+  internalmedicine: 0,
+  surgery: 7,
+  obsgyne: 0,
+  pediatrics: 0,
+  anesthesia: 0,
+  dermatology: 0,
+  psychiatry: 0,
+  orthopedics: 0,
+  radiology: 6,
+};
+
+const VIDEO_SUBJECT_ORDER = [
+  'anatomy',
+  'physiology',
+  'biochemistry',
+  'microbiology',
+  'pathology',
+  'pharmacology',
+  'forensicmedicine',
+  'psm',
+  'ophthalmology',
+  'ent',
+  'internalmedicine',
+  'surgery',
+  'obsgyne',
+  'pediatrics',
+  'anesthesia',
+  'dermatology',
+  'psychiatry',
+  'orthopedics',
+  'radiology',
 ];
+
+const SUBJECTS = [...SUBJECT_CARDS]
+  .sort((left, right) => VIDEO_SUBJECT_ORDER.indexOf(left.key) - VIDEO_SUBJECT_ORDER.indexOf(right.key))
+  .map((subject) => ({
+    ...subject,
+    count: VIDEO_COUNTS[getSubjectKey(subject.key)] ?? 0,
+  }));
 
 const SIDE = 20;
 const GAP = 10;
-
-function VideoIcon({ size = 40, color = theme.navy }) {
-  return (
-    <Svg
-      width={size}
-      height={size * 0.82}
-      viewBox="0 0 44 36"
-      fill="none"
-      stroke={color}
-      strokeWidth={3}
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    >
-      <Rect x="2" y="4" width="30" height="28" rx="6" />
-      <Path d="M13 12 L23 18 L13 24 Z" />
-      <Path d="M33 15 L41 10 V26 L33 21 Z" />
-    </Svg>
-  );
-}
 
 function VideoSubjectCard({ subject, width, onPress }) {
   return (
@@ -79,10 +90,14 @@ function VideoSubjectCard({ subject, width, onPress }) {
         contentStyle={styles.subjectCardContent}
         radius={24}
       >
-        <View style={styles.videoIconTile}>
-          <VideoIcon />
+        <View style={styles.subjectImageTile}>
+          <Image
+            source={subject.image}
+            resizeMode="contain"
+            style={styles.subjectImage}
+          />
         </View>
-        <Text numberOfLines={1} style={styles.subjectName}>
+        <Text numberOfLines={2} style={styles.subjectName}>
           {subject.name}
         </Text>
         <Text style={styles.videoCount}>{subject.count} Videos</Text>
@@ -260,23 +275,26 @@ const styles = StyleSheet.create({
   subjectCard: {
   },
   subjectCardContent: {
-    minHeight: 122,
+    minHeight: 196,
     alignItems: 'center',
     paddingTop: 12,
     paddingBottom: 10,
   },
-  videoIconTile: {
-    width: 72,
-    height: 58,
+  subjectImageTile: {
+    width: 108,
+    height: 108,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 20,
-    backgroundColor: 'rgba(170,220,245,0.35)',
+  },
+  subjectImage: {
+    width: 104,
+    height: 104,
   },
   subjectName: {
     marginTop: 6,
     color: theme.navy,
     fontSize: 17,
+    lineHeight: 20,
     textAlign: 'center',
     fontFamily: typography.fontFamily.bold,
   },

@@ -13,11 +13,10 @@ import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-na
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
+import SubjectPerformanceCard from '../../components/SubjectPerformanceCard';
 import AppBackground from '../../components/AppBackground';
 import RichExplanation from '../../components/RichExplanation';
 import typography from '../../theme/typography';
-
-const PASS_MARK = 75;
 
 const SAMPLE_RESULT = {
   testTitle: 'Grand Test 4',
@@ -119,33 +118,6 @@ function Metric({ icon, label, value, valueSize, labelSize }) {
   );
 }
 
-function SubjectRow({ name, percent }) {
-  const isBelowTarget = percent < PASS_MARK;
-  const clampedPercent = Math.max(0, Math.min(100, percent));
-
-  return (
-    <View style={styles.subjectRow}>
-      <Text style={styles.subjectName} numberOfLines={1}>{name}</Text>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityLabel={`${name} performance`}
-        accessibilityValue={{ min: 0, max: 100, now: clampedPercent }}
-        style={styles.barTrack}
-      >
-        <LinearGradient
-          colors={isBelowTarget ? ['#FFAA14', '#FFD86A'] : ['#00B2D8', '#3FE8C0']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={[styles.barFill, { width: `${clampedPercent}%` }]}
-        />
-      </View>
-      <Text style={[styles.subjectPct, { color: isBelowTarget ? '#F2A100' : '#0F9AA8' }]}>
-        {percent}%
-      </Text>
-    </View>
-  );
-}
-
 const MEDALS = {
   1: { color: '#F5B800', row: 'rgba(255,214,120,0.28)' },
   2: { color: '#A9B8D0', row: 'rgba(200,215,240,0.38)' },
@@ -193,6 +165,102 @@ function LeaderRow({ rank, item }) {
   );
 }
 
+function AnswerReviewCard({ item }) {
+  return (
+    <View
+      style={[
+        styles.answerReviewCard,
+        item.isCorrect ? styles.answerReviewCorrect : styles.answerReviewIncorrect,
+      ]}
+    >
+      <View style={styles.answerReviewHeading}>
+        <Text style={styles.answerReviewNumber}>Question {item.questionNumber}</Text>
+        <Text
+          style={[
+            styles.answerReviewStatus,
+            item.isCorrect ? styles.answerReviewCorrectText : styles.answerReviewIncorrectText,
+          ]}
+        >
+          {item.isCorrect ? 'Correct' : 'Incorrect'}
+        </Text>
+      </View>
+      <Text style={styles.answerReviewQuestion}>{item.question}</Text>
+      <Text style={[
+        styles.answerReviewAnswer,
+        item.isCorrect && styles.answerReviewCorrectText,
+      ]}>
+        Your answer: {item.selectedAnswer}
+      </Text>
+      <Text style={styles.answerReviewCorrectAnswer}>
+        Correct answer: {item.correctAnswer}
+      </Text>
+      {item.explanation || item.explanationHtml ? (
+        <View style={styles.answerReviewExplanation}>
+          <Text style={styles.answerReviewExplanationHeading}>Explanation</Text>
+          <RichExplanation html={item.explanationHtml} fallback={item.explanation} />
+          {item.explanationImage ? (
+            <Image
+              source={item.explanationImage}
+              resizeMode="contain"
+              style={styles.answerReviewImage}
+              accessibilityLabel="Answer explanation"
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function AnswerReviewScreen({ questions, unavailable = false, onBack }) {
+  const insets = useSafeAreaInsets();
+  const reviewQuestions = Array.isArray(questions) ? questions : [];
+
+  return (
+    <AppBackground variant="grandResult">
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.reviewContent,
+          {
+            paddingTop: insets.top + 14,
+            paddingBottom: insets.bottom + 32,
+          },
+        ]}
+      >
+        <View style={styles.reviewHeader}>
+          <Pressable
+            onPress={onBack}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Back to results"
+          >
+            <GlassCard
+              {...glassCardEffects}
+              radius={16}
+              contentStyle={styles.backButton}
+            >
+              <Feather name="chevron-left" size={26} color={theme.navy} />
+            </GlassCard>
+          </Pressable>
+          <Text style={styles.reviewHeaderTitle}>Answer Review</Text>
+        </View>
+
+        {reviewQuestions.length ? reviewQuestions.map((item, index) => (
+          <AnswerReviewCard key={`${item.id}-${index}`} item={item} />
+        )) : (
+          <Text style={styles.answerReviewEmpty}>
+            {unavailable
+              ? 'Detailed answer review is unavailable for this saved attempt.'
+              : 'No answered questions to review.'}
+          </Text>
+        )}
+      </ScrollView>
+    </AppBackground>
+  );
+}
+
 export default function GrandTestResultScreen({
   result: resultData = SAMPLE_RESULT,
   testTitle,
@@ -215,6 +283,7 @@ export default function GrandTestResultScreen({
     userName: displayName,
   };
   const isSubjectWise = variant === 'subjectWise';
+  const hasReviewQuestions = Array.isArray(result.questionReview) && result.questionReview.length > 0;
   const displayTopic = topicName ?? result.testTitle;
   const metricTextWidth = Math.max(1, (width - 60) / 3 - 42);
   const maxMetricValueLength = Math.max(
@@ -360,81 +429,13 @@ export default function GrandTestResultScreen({
           </GlassCard>
         ) : null}
 
-        {Array.isArray(result.questionReview) ? (
-          <>
-            <Text style={styles.section}>Answer Review</Text>
-            {result.questionReview.length ? result.questionReview.map((item, index) => (
-              <View
-                key={`${item.id}-${index}`}
-                style={[
-                  styles.answerReviewCard,
-                  item.isCorrect ? styles.answerReviewCorrect : styles.answerReviewIncorrect,
-                ]}
-              >
-                <View style={styles.answerReviewHeading}>
-                  <Text style={styles.answerReviewNumber}>Question {item.questionNumber}</Text>
-                  <Text
-                    style={[
-                      styles.answerReviewStatus,
-                      item.isCorrect ? styles.answerReviewCorrectText : styles.answerReviewIncorrectText,
-                    ]}
-                  >
-                    {item.isCorrect ? 'Correct' : 'Incorrect'}
-                  </Text>
-                </View>
-                <Text style={styles.answerReviewQuestion}>{item.question}</Text>
-                <Text style={[
-                  styles.answerReviewAnswer,
-                  item.isCorrect && styles.answerReviewCorrectText,
-                ]}>
-                  Your answer: {item.selectedAnswer}
-                </Text>
-                <Text style={styles.answerReviewCorrectAnswer}>
-                  Correct answer: {item.correctAnswer}
-                </Text>
-                {item.explanation || item.explanationHtml ? (
-                  <View style={styles.answerReviewExplanation}>
-                    <Text style={styles.answerReviewExplanationHeading}>Explanation</Text>
-                    <RichExplanation html={item.explanationHtml} fallback={item.explanation} />
-                    {item.explanationImage ? (
-                      <Image
-                        source={item.explanationImage}
-                        resizeMode="contain"
-                        style={styles.answerReviewImage}
-                        accessibilityLabel="Answer explanation"
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-            )) : (
-              <Text style={styles.answerReviewEmpty}>No answered questions to review.</Text>
-            )}
-          </>
-        ) : null}
-
-        {result.questionReviewUnavailable ? (
+        {!hasReviewQuestions && result.questionReviewUnavailable ? (
           <Text style={styles.answerReviewEmpty}>
             Detailed answer review is unavailable for this saved attempt.
           </Text>
         ) : null}
 
-        {!isSubjectWise && !result.isEvaluated ? (
-          <>
-            <Text style={styles.section}>Subject Performance</Text>
-            <GlassCard
-              {...glassCardEffects}
-              radius={26}
-              contentStyle={styles.subjectsCard}
-            >
-              {result.subjects.map((subject) => (
-                <SubjectRow key={subject.name} name={subject.name} percent={subject.percent} />
-              ))}
-            </GlassCard>
-          </>
-        ) : null}
-
-        {!result.isEvaluated ? (
+        {hasReviewQuestions ? (
           <Pressable
             onPress={onReviewQuestions ?? onReview}
             style={styles.reviewPressable}
@@ -454,19 +455,34 @@ export default function GrandTestResultScreen({
           </Pressable>
         ) : null}
 
-        {!isSubjectWise && !result.isEvaluated ? (
+        {!isSubjectWise && Array.isArray(result.subjects) && result.subjects.length ? (
+          <>
+            <Text style={styles.section}>Subject Performance</Text>
+            <SubjectPerformanceCard subjects={result.subjects} />
+          </>
+        ) : null}
+
+        {!isSubjectWise && (!result.isEvaluated || result.isScheduledAssessment) ? (
           <>
             <Text style={[styles.section, styles.leaderboardHeading]}>Top 10 Ranks</Text>
-            <Text style={styles.sectionSubtitle}>Sample leaderboard</Text>
+            <Text style={styles.sectionSubtitle}>
+              {result.isScheduledAssessment ? 'Global leaderboard' : 'Sample leaderboard'}
+            </Text>
             <GlassCard
               {...glassCardEffects}
               radius={28}
               style={styles.leaderboardWrap}
               contentStyle={styles.leaderboardCard}
             >
-              {result.leaderboard.map((item, index) => (
-                <LeaderRow key={`${item.name}-${index}`} rank={index + 1} item={item} />
-              ))}
+              {result.leaderboard.length ? result.leaderboard.map((item, index) => (
+                <LeaderRow key={`${item.name}-${index}`} rank={item.rank ?? index + 1} item={item} />
+              )) : (
+                <Text style={styles.answerReviewEmpty}>
+                  {result.leaderboardLoading
+                    ? 'Loading leaderboard…'
+                    : result.leaderboardError || 'No completed results are available yet.'}
+                </Text>
+              )}
             </GlassCard>
           </>
         ) : null}
@@ -481,6 +497,21 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 22,
+  },
+  reviewContent: {
+    paddingHorizontal: 22,
+  },
+  reviewHeader: {
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  reviewHeaderTitle: {
+    fontFamily: typography.fontFamily.bold,
+    fontSize: 24,
+    color: theme.navy,
   },
   header: {
     height: 52,
@@ -754,39 +785,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: theme.muted,
     marginBottom: 10,
-  },
-  subjectsCard: {
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  subjectRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  subjectName: {
-    width: 106,
-    fontFamily: typography.fontFamily.bold,
-    fontSize: 15,
-    color: theme.navy,
-  },
-  barTrack: {
-    flex: 1,
-    height: 10,
-    borderRadius: 5,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(150,205,230,0.35)',
-    marginHorizontal: 8,
-  },
-  barFill: {
-    height: 10,
-    borderRadius: 5,
-  },
-  subjectPct: {
-    width: 52,
-    textAlign: 'right',
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: 14,
   },
   reviewPressable: {
     marginTop: 18,

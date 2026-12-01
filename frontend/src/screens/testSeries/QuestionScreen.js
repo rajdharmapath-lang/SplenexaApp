@@ -265,6 +265,17 @@ export default function QuestionScreen({
           }),
         }
         : {}),
+      ...(includeQuestionReviewOnFinish
+        ? {
+          assessmentSubmission: {
+            answers: questions.map((item, index) => ({
+              questionId: String(item.id),
+              selectedAnswerIndex: answers[index],
+            })),
+            timeSpentSeconds,
+          },
+        }
+        : {}),
     });
   }
 
