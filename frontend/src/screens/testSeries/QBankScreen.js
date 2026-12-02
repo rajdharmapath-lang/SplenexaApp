@@ -5,9 +5,9 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import Text from '../../components/AppText';
 import { Feather } from '@expo/vector-icons';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -103,7 +103,16 @@ export function toQuestion(question) {
   };
 }
 
-function SelectionCard({ title, subtitle, icon, count, testDetails, isLocked = false, onPress }) {
+function SelectionCard({
+  title,
+  subtitle,
+  icon,
+  count,
+  countLabel,
+  testDetails,
+  isLocked = false,
+  onPress,
+}) {
   const hasTestDetails = testDetails?.length > 0;
   const scheduleIconNames = {
     calendar: 'calendar-blank-outline',
@@ -114,7 +123,9 @@ function SelectionCard({ title, subtitle, icon, count, testDetails, isLocked = f
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}${subtitle ? `. ${subtitle}` : ''}${isLocked ? '. Plan required' : ''}${hasTestDetails
+      accessibilityLabel={`${title}${subtitle ? `. ${subtitle}` : ''}${Number.isInteger(count)
+        ? `. ${count} ${countLabel || 'items'}`
+        : ''}${isLocked ? '. Plan required' : ''}${hasTestDetails
         ? `. ${testDetails.map((test) => [
           test.startAt ? `Start ${formatDateTime(test.startAt)}` : null,
           test.endAt ? `End ${formatDateTime(test.endAt)}` : null,
@@ -155,7 +166,12 @@ function SelectionCard({ title, subtitle, icon, count, testDetails, isLocked = f
               <Text numberOfLines={2} style={styles.itemTitle}>{title}</Text>
               {subtitle ? <Text numberOfLines={2} style={styles.itemSubtitle}>{subtitle}</Text> : null}
             </View>
-            {!hasTestDetails && Number.isInteger(count) ? <Text style={styles.count}>{count}</Text> : null}
+            {!hasTestDetails && Number.isInteger(count) ? (
+              <View style={styles.countWrap}>
+                <Text style={styles.count}>{count}</Text>
+                {countLabel ? <Text style={styles.countLabel}>{countLabel}</Text> : null}
+              </View>
+            ) : null}
             <LinearGradient
               colors={['#4C6FE8', '#4FE4BA']}
               start={{ x: 0, y: 0 }}
@@ -316,6 +332,12 @@ export default function QBankScreen({
     ).length;
   }
 
+  function productTopicCount(product) {
+    return catalog.subjects
+      .filter((subject) => String(subject.productId) === String(product.id))
+      .reduce((count, subject) => count + (Array.isArray(subject.topics) ? subject.topics.length : 0), 0);
+  }
+
   function getTestDetails(subject, topic = null) {
     const productTests = (catalog.tests || []).filter(
       (test) => String(test.productId) === String(selectedProduct.id),
@@ -429,9 +451,7 @@ export default function QBankScreen({
         reviewEnabled: Boolean(selectedProduct.isReviewEnabled),
         revealAnswersAfterCompletion: !Boolean(selectedProduct.isReviewEnabled),
         durationMinutes: configuredTest?.durationMinutes ?? null,
-        allowBookmark:
-          String(selectedProduct.accessType || '').toLowerCase() === 'free' &&
-          !testDetails.some((test) => test.isScheduled),
+        allowBookmark: !testDetails.some((test) => test.isScheduled),
       });
     } catch {
       setLoadError(new Error('Questions are temporarily unavailable.'));
@@ -563,10 +583,8 @@ export default function QBankScreen({
                 subtitle={product.hasAccess
                   ? product.description || 'Question Bank'
                   : 'Plan required · Tap to view plans'}
-                count={product.hasAccess ? catalog.questions.filter((question) =>
-                  String(question.productId) === String(product.id) &&
-                  String(question.status || 'Active').toLowerCase() === 'active',
-                ).length : undefined}
+                count={product.hasAccess ? productTopicCount(product) : undefined}
+                countLabel={product.hasAccess ? 'topics' : undefined}
                 isLocked={!product.hasAccess}
                 onPress={() => {
                   if (product.hasAccess) setSelectedProductId(String(product.id));
@@ -580,7 +598,8 @@ export default function QBankScreen({
                   key={subject.id}
                   title={subject.name}
                   icon={SUBJECT_IMAGES.get(getSubjectKey(subject.name)) || null}
-                  count={questionCount(subject, null)}
+                  count={hasTopics ? subject.topics.length : questionCount(subject, null)}
+                  countLabel={hasTopics ? 'topics' : 'questions'}
                   testDetails={hasTopics ? undefined : getTestDetails(subject)}
                   onPress={() => {
                     if (hasTopics) {
@@ -598,6 +617,7 @@ export default function QBankScreen({
                 key={topic}
                 title={topic}
                 count={questionCount(selectedSubject, topic)}
+                countLabel="questions"
                 testDetails={getTestDetails(selectedSubject, topic)}
                 onPress={() => {
                   if (!openScheduledTest(selectedSubject, topic)) {
@@ -610,6 +630,7 @@ export default function QBankScreen({
                 title={`Practice ${selectedSubject.name}`}
                 subtitle="Start practicing questions for this subject."
                 count={questionCount(selectedSubject, null)}
+                countLabel="questions"
                 onPress={() => openQuestionGroup(selectedSubject, null)}
               />
             )}
@@ -780,10 +801,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: typography.fontFamily.semiBold,
   },
+  countWrap: {
+    minWidth: 42,
+    alignItems: 'center',
+  },
   count: {
     color: '#5778A4',
     fontSize: 14,
     fontFamily: typography.fontFamily.regular,
+  },
+  countLabel: {
+    color: '#5778A4',
+    fontSize: 9,
+    lineHeight: 11,
+    fontFamily: typography.fontFamily.medium,
   },
   arrowCircle: {
     width: 38,

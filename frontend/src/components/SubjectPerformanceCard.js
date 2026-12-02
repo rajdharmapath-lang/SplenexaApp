@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Text from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import GlassCard, { glassCardEffects, theme } from './GlassCard';
 import typography from '../theme/typography';

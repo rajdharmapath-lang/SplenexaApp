@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
+import Text from './AppText';
 import typography from '../theme/typography';
 
 export default function InputField({ label, style, ...inputProps }) {

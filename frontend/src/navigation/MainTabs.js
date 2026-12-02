@@ -1534,6 +1534,7 @@ export default function MainTabs({
         bookmarkedKeys={bookmarks.map((bookmark) => bookmark.identity)}
         bookmarkKeyPrefix={`${questionReturnScreen}:${questionTitle}:`}
         onToggleBookmark={toggleQuestionBookmark}
+        allowBookmark={Boolean(questionConfig && !questionConfig.assessmentId)}
         questions={questionConfig?.questions}
         reviewEnabled={questionConfig?.reviewEnabled}
         revealAnswersImmediately={questionConfig?.revealAnswersImmediately}
@@ -1660,9 +1661,6 @@ export default function MainTabs({
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         hasProductAccess={isProductUnlocked('image-based-test')}
-        onOpenSubject={(subject) => {
-          openResourceSubject(subject, 'image-based-test', 'Image Bank', () => {});
-        }}
         onOpenFile={(file) =>
           openResourceSubject(
             { accessType: 'Paid' },
@@ -1686,9 +1684,6 @@ export default function MainTabs({
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         hasProductAccess={isProductUnlocked('pdf-library')}
-        onOpenSubject={(subject) => {
-          openResourceSubject(subject, 'pdf-library', 'File Library', () => {});
-        }}
         onOpenFile={(file) =>
           openResourceSubject(
             { accessType: 'Paid' },

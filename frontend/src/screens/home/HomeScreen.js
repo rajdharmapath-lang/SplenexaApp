@@ -6,7 +6,6 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text as NativeText,
   View,
 } from 'react-native';
 import { useEffect, useRef } from 'react';
@@ -18,16 +17,7 @@ import typography from '../../theme/typography';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
-
-const noTextShadow = {
-  textShadowColor: 'transparent',
-  textShadowOffset: { width: 0, height: 0 },
-  textShadowRadius: 0,
-};
-
-function Text({ style, ...props }) {
-  return <NativeText {...props} style={[style, noTextShadow]} />;
-}
+import Text from '../../components/AppText';
 
 function SectionTitle({ type, title, streakCompleted = false }) {
   const flameMotion = useRef(new Animated.Value(0)).current;

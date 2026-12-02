@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import Text from './AppText';
 import typography from '../theme/typography';
 
 export default function BatchCard({ title, description, onPress }) {

@@ -17,6 +17,7 @@ const backgroundPalettes = {
   grandTest: ['#A9E2F8', '#D5F5FA', '#C7F4E8'],
   imageTest: ['#B2EAF8', '#D7F8F8', '#B8F2E5'],
   testQuestion: ['#B9EAF8', '#DFF9FC', '#C0F2E7'],
+  assessment: ['#F7F7F9', '#F7F7F9', '#F7F7F9'],
   grandResult: ['#AEE5F7', '#D8F6F8', '#B8F1DF'],
   subjectResult: ['#B2E8F7', '#DFF8F8', '#B9F2E2'],
   profile: ['#B2EAF7', '#DDF8FA', '#C1F3E4'],
@@ -41,6 +42,7 @@ const backgroundPalettes = {
 
 export default function AppBackground({ children, style, variant = 'default' }) {
   const colors = backgroundPalettes[variant] ?? backgroundPalettes.default;
+  const isAssessment = variant === 'assessment';
 
   return (
     <LinearGradient
@@ -50,25 +52,29 @@ export default function AppBackground({ children, style, variant = 'default' }) 
       end={{ x: 1, y: 1 }}
       style={[styles.background, style]}
     >
-      <View pointerEvents="none" style={[styles.orb, styles.orbTop]} />
-      <View pointerEvents="none" style={[styles.orb, styles.orbTopSmall]} />
-      <View pointerEvents="none" style={[styles.orb, styles.orbBottomSmall]} />
-      <LinearGradient
-        pointerEvents="none"
-        colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0)']}
-        locations={[0, 0.58, 1]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.wash, styles.topWash]}
-      />
-      <LinearGradient
-        pointerEvents="none"
-        colors={['rgba(79,228,186,0.20)', 'rgba(79,228,186,0.02)', 'rgba(79,228,186,0)']}
-        locations={[0, 0.58, 1]}
-        start={{ x: 1, y: 1 }}
-        end={{ x: 0, y: 0 }}
-        style={[styles.wash, styles.bottomWash]}
-      />
+      {!isAssessment ? (
+        <>
+          <View pointerEvents="none" style={[styles.orb, styles.orbTop]} />
+          <View pointerEvents="none" style={[styles.orb, styles.orbTopSmall]} />
+          <View pointerEvents="none" style={[styles.orb, styles.orbBottomSmall]} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0)']}
+            locations={[0, 0.58, 1]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.wash, styles.topWash]}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(79,228,186,0.20)', 'rgba(79,228,186,0.02)', 'rgba(79,228,186,0)']}
+            locations={[0, 0.58, 1]}
+            start={{ x: 1, y: 1 }}
+            end={{ x: 0, y: 0 }}
+            style={[styles.wash, styles.bottomWash]}
+          />
+        </>
+      ) : null}
       {children}
     </LinearGradient>
   );

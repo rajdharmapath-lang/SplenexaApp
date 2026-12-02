@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import Text from './AppText';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';

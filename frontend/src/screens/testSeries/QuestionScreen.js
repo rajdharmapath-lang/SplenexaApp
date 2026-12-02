@@ -7,10 +7,10 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
+import Text from '../../components/AppText';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,10 +39,10 @@ function formatTimeSpent(totalSeconds) {
   return `${seconds}s`;
 }
 
-function AnswerOption({ label, text, state, onPress }) {
+function AnswerOption({ label, text, state, onPress, isAssessment }) {
   const isCorrect = state === 'correct';
   const isIncorrect = state === 'incorrect';
-  const isSelected = state === 'selected' || isCorrect;
+  const isSelected = state === 'selected' || state === 'selected-after-completion' || isCorrect;
 
   return (
     <Pressable
@@ -52,43 +52,71 @@ function AnswerOption({ label, text, state, onPress }) {
       onPress={onPress}
       style={styles.optionPressable}
     >
-      <GlassCard
-        {...glassCardEffects}
-        radius={24}
-        style={styles.optionGlass}
-        contentStyle={[
-          styles.optionCard,
-          isCorrect && styles.optionCorrect,
-          isIncorrect && styles.optionIncorrect,
-        ]}
-      >
-        {isCorrect ? (
-          <LinearGradient
-            pointerEvents="none"
-            colors={theme.accent}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : null}
-        <View style={[styles.optionLetter, isCorrect && styles.optionLetterCorrect]}>
-          <Text style={[styles.optionLetterText, isCorrect && styles.optionTextCorrect]}>
-            {label}
-          </Text>
+      {isAssessment ? (
+        <View
+          style={[
+            styles.assessmentOptionCard,
+            state === 'selected' && styles.assessmentOptionSelected,
+            state === 'selected-after-completion' && styles.assessmentOptionSelectedAfterCompletion,
+            isCorrect && styles.assessmentOptionCorrect,
+            isIncorrect && styles.assessmentOptionIncorrect,
+          ]}
+        >
+          <View
+            style={[
+              styles.assessmentOptionLetter,
+              isSelected && styles.assessmentOptionLetterSelected,
+              state === 'selected-after-completion' && styles.assessmentOptionLetterAfterCompletion,
+            ]}
+          >
+            <Text style={styles.assessmentOptionLetterText}>{label}</Text>
+          </View>
+          <Text style={styles.assessmentOptionText}>{text}</Text>
+          {isCorrect || isIncorrect ? (
+            <View style={[styles.resultIndicator, isIncorrect && styles.resultIndicatorIncorrect]}>
+              <Feather name={isCorrect ? 'check' : 'x'} size={17} color="#FFFFFF" />
+            </View>
+          ) : null}
         </View>
-        <Text style={[styles.optionText, isCorrect && styles.optionTextCorrect]}>{text}</Text>
-        {isCorrect || isIncorrect ? (
-          <View style={[styles.resultIndicator, isIncorrect && styles.resultIndicatorIncorrect]}>
-            <Feather name={isCorrect ? 'check' : 'x'} size={17} color="#FFFFFF" />
+      ) : (
+        <GlassCard
+          {...glassCardEffects}
+          radius={24}
+          style={styles.optionGlass}
+          contentStyle={[
+            styles.optionCard,
+            isCorrect && styles.optionCorrect,
+            isIncorrect && styles.optionIncorrect,
+          ]}
+        >
+          {isCorrect ? (
+            <LinearGradient
+              pointerEvents="none"
+              colors={theme.accent}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+          ) : null}
+          <View style={[styles.optionLetter, isCorrect && styles.optionLetterCorrect]}>
+            <Text style={[styles.optionLetterText, isCorrect && styles.optionTextCorrect]}>
+              {label}
+            </Text>
           </View>
-        ) : isSelected ? (
-          <View style={styles.radioOn}>
-            <View style={styles.radioDot} />
-          </View>
-        ) : (
-          <View style={styles.radio} />
-        )}
-      </GlassCard>
+          <Text style={[styles.optionText, isCorrect && styles.optionTextCorrect]}>{text}</Text>
+          {isCorrect || isIncorrect ? (
+            <View style={[styles.resultIndicator, isIncorrect && styles.resultIndicatorIncorrect]}>
+              <Feather name={isCorrect ? 'check' : 'x'} size={17} color="#FFFFFF" />
+            </View>
+          ) : isSelected ? (
+            <View style={styles.radioOn}>
+              <View style={styles.radioDot} />
+            </View>
+          ) : (
+            <View style={styles.radio} />
+          )}
+        </GlassCard>
+      )}
     </Pressable>
   );
 }
@@ -150,10 +178,12 @@ export default function QuestionScreen({
   const [answers, setAnswers] = useState(() => Array(questions.length).fill(null));
   const [timeRemaining, setTimeRemaining] = useState(timeLimitSeconds || 0);
   const [activePanel, setActivePanel] = useState(null);
+  const [attemptView, setAttemptView] = useState('grid');
   const [confirmation, setConfirmation] = useState(null);
   const startedAtRef = useRef(Date.now());
   const autoSubmittedRef = useRef(false);
   const question = questions[questionIndex];
+  const isAssessment = Boolean(onFinish);
   const isBookmarked = Boolean(question && bookmarkedKeys.includes(
     `${bookmarkKeyPrefix}${question.id ?? question.text}`,
   ));
@@ -165,6 +195,12 @@ export default function QuestionScreen({
       ? revealAnswersImmediately
       : reviewEnabled || answers.every((answer) => answer !== null));
   const attemptedCount = answers.filter((answer) => answer !== null).length;
+  const unansweredCount = questions.length - attemptedCount;
+  const attemptProgress = questions.length ? attemptedCount / questions.length : 0;
+  const attemptCellSize = Math.max(
+    30,
+    Math.min(60, (Math.min(screenWidth * 0.84, 620) - 90) / 6),
+  );
   const imageAspectRatio = question?.imageAspectRatio || 1.5;
   const imageWidth = Math.min(screenWidth - 44 - 20, 420 * imageAspectRatio);
   const imageHeight = imageWidth / imageAspectRatio;
@@ -286,11 +322,20 @@ export default function QuestionScreen({
     }
 
     setConfirmation({
-      title: 'Submit test?',
-      message: `You have attempted ${attemptedCount} of ${questions.length} questions. You cannot retry after submitting.`,
+      title: unansweredCount ? 'Unanswered questions' : 'Submit assessment?',
+      message: unansweredCount
+        ? `You have ${unansweredCount} unanswered question${unansweredCount === 1 ? '' : 's'}. Would you like to answer them before submitting, or submit the assessment anyway?`
+        : 'You have answered all questions. Are you sure you want to submit?',
       actions: [
-        { label: 'Continue test', variant: 'secondary' },
-        { label: 'Submit', variant: 'primary', onPress: finishTest },
+        {
+          label: unansweredCount ? 'Answer questions' : 'Continue test',
+          variant: 'secondary',
+          onPress: () => {
+            const firstUnanswered = answers.findIndex((answer) => answer === null);
+            if (firstUnanswered >= 0) changeQuestion(firstUnanswered);
+          },
+        },
+        { label: unansweredCount ? 'Submit anyway' : 'Submit', variant: 'primary', onPress: finishTest },
       ],
     });
   }
@@ -308,12 +353,12 @@ export default function QuestionScreen({
     setConfirmation({
       title: isTest ? 'Cancel test?' : 'Leave practice?',
       message: isTest
-        ? 'Your progress will be discarded, and you will not be able to attempt this test again.'
+        ? 'Are you sure you want to cancel this assessment? Once canceled, you will not be able to take it again.'
         : 'Leave this practice screen?',
       actions: [
         { label: isTest ? 'Keep testing' : 'Stay here', variant: 'secondary' },
         {
-          label: isTest ? 'Cancel test' : 'Leave',
+          label: isTest ? 'Cancel assessment' : 'Leave',
           variant: 'destructive',
           onPress: () => {
             onCancel?.();
@@ -328,8 +373,8 @@ export default function QuestionScreen({
 
   if (!question) {
     return (
-      <AppBackground variant="testQuestion">
-        <StatusBar barStyle="dark-content" />
+      <AppBackground variant={isAssessment ? 'assessment' : 'testQuestion'}>
+        <StatusBar barStyle="dark-content" backgroundColor={isAssessment ? '#F7F7F9' : undefined} />
         <View style={[styles.emptyState, { paddingTop: insets.top + 48 }]}>
           <Text style={styles.emptyTitle}>Questions unavailable</Text>
           <Text style={styles.emptyMessage}>
@@ -344,21 +389,60 @@ export default function QuestionScreen({
   }
 
   return (
-    <AppBackground variant="testQuestion">
-      <StatusBar barStyle="dark-content" />
-      <View style={[styles.screenContent, { paddingTop: insets.top + 48 }]}>
+    <AppBackground variant={isAssessment ? 'assessment' : 'testQuestion'}>
+      <StatusBar barStyle="dark-content" backgroundColor={isAssessment ? '#F7F7F9' : undefined} />
+      <View style={[styles.screenContent, { paddingTop: insets.top + (isAssessment ? 8 : 48) }]}>
         <View style={styles.header}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open test actions"
-            onPress={() => setActivePanel('menu')}
+            accessibilityLabel={isAssessment ? 'Cancel assessment' : 'Open test actions'}
+            onPress={() => {
+              if (isAssessment) requestCancel();
+              else setActivePanel('menu');
+            }}
             hitSlop={10}
-            style={styles.headerButton}
+            style={[styles.headerButton, isAssessment && styles.assessmentHeaderButton]}
           >
-            <Feather name="menu" size={22} color="#10166B" />
+            <Feather
+              name={isAssessment ? 'chevron-left' : 'menu'}
+              size={isAssessment ? 30 : 22}
+              color={isAssessment ? '#777777' : '#10166B'}
+            />
           </Pressable>
-          <Text numberOfLines={1} style={styles.headerTitle}>{title}</Text>
-          {allowBookmark ? (
+          <Text
+            numberOfLines={1}
+            style={[styles.headerTitle, isAssessment && styles.assessmentHeaderTitle]}
+          >
+            {title}
+          </Text>
+          {isAssessment ? (
+            <View style={styles.assessmentHeaderActions}>
+              {allowBookmark ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark question'}
+                  accessibilityState={{ selected: isBookmarked }}
+                  onPress={() => onToggleBookmark?.(question, isBookmarked)}
+                  style={[styles.headerButton, styles.assessmentHeaderButton]}
+                >
+                  <Feather
+                    name="bookmark"
+                    size={21}
+                    color={isBookmarked ? '#00AFC4' : '#555555'}
+                    fill={isBookmarked ? '#00AFC4' : 'transparent'}
+                  />
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Assessment actions"
+                onPress={() => setActivePanel('menu')}
+                style={[styles.headerButton, styles.assessmentHeaderButton]}
+              >
+                <Feather name="more-vertical" size={24} color="#555555" />
+              </Pressable>
+            </View>
+          ) : allowBookmark ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark question'}
@@ -376,34 +460,59 @@ export default function QuestionScreen({
           ) : <View style={styles.headerButton} />}
         </View>
 
-        <GlassCard
-          {...glassCardEffects}
-          radius={24}
-          style={styles.progressCard}
-          contentStyle={styles.progressCardContent}
-        >
-          <View style={styles.progressTopRow}>
-            <Text style={styles.progressLabel}>Test progress</Text>
+        {isAssessment ? (
+          <View style={styles.assessmentProgress}>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: questions.length, now: questionIndex + 1 }}
+            >
+            <Text style={styles.assessmentProgressLabel}>
+              Question {questionIndex + 1} of {questions.length}
+            </Text>
+            </View>
             {timeLimitSeconds ? (
-              <View style={styles.timer}>
-                <Feather name="clock" size={21} color={theme.blue} />
-                <Text style={styles.timerText}>{formatTime(timeRemaining)}</Text>
-              </View>
+              <>
+                <View style={styles.assessmentProgressDivider} />
+                <View style={styles.assessmentTimer}>
+                  <Feather name="clock" size={25} color="#555555" />
+                  <View>
+                    <Text style={styles.assessmentTimerLabel}>Time Left</Text>
+                    <Text style={styles.assessmentTimerText}>{formatTime(timeRemaining)}</Text>
+                  </View>
+                </View>
+              </>
             ) : null}
           </View>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: questions.length, now: questionIndex + 1 }}
-            style={styles.progressTrack}
+        ) : (
+          <GlassCard
+            {...glassCardEffects}
+            radius={24}
+            style={styles.progressCard}
+            contentStyle={styles.progressCardContent}
           >
-            <LinearGradient
-              colors={theme.accent}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={[styles.progressFill, { width: `${progress * 100}%` }]}
-            />
-          </View>
-        </GlassCard>
+            <View style={styles.progressTopRow}>
+              <Text style={styles.progressLabel}>Test progress</Text>
+              {timeLimitSeconds ? (
+                <View style={styles.timer}>
+                  <Feather name="clock" size={21} color={theme.blue} />
+                  <Text style={styles.timerText}>{formatTime(timeRemaining)}</Text>
+                </View>
+              ) : null}
+            </View>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: questions.length, now: questionIndex + 1 }}
+              style={styles.progressTrack}
+            >
+              <LinearGradient
+                colors={theme.accent}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={[styles.progressFill, { width: `${progress * 100}%` }]}
+              />
+            </View>
+          </GlassCard>
+        )}
 
         <ScrollView
           style={styles.questionScroll}
@@ -413,47 +522,77 @@ export default function QuestionScreen({
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <GlassCard
-            {...glassCardEffects}
-            radius={28}
-            style={styles.questionCard}
-            contentStyle={styles.questionCardContent}
-          >
-            <RichExplanation
-              html={question.questionHtml}
-              fallback={question.text}
-              textStyle={styles.questionText}
-              inlineBlocks
-            />
-            {question.difficulty || question.tags?.length ? (
-              <Text style={styles.questionMetadata}>
-                {[question.difficulty, ...(question.tags || [])].filter(Boolean).join(' · ')}
-              </Text>
-            ) : null}
-          </GlassCard>
-          {question.image ? (
+          {isAssessment ? (
+            <View style={styles.assessmentQuestionCard}>
+              <RichExplanation
+                html={question.questionHtml}
+                fallback={question.text}
+                textStyle={styles.assessmentQuestionText}
+                inlineBlocks
+              />
+            </View>
+          ) : (
             <GlassCard
               {...glassCardEffects}
-              radius={20}
-              style={styles.imageFrame}
-              contentStyle={styles.imageFrameContent}
+              radius={28}
+              style={styles.questionCard}
+              contentStyle={styles.questionCardContent}
             >
-              <Image
-                source={question.image}
-                resizeMode="contain"
-                style={[
-                  styles.questionImage,
-                  { width: imageWidth, height: imageHeight },
-                ]}
-                accessibilityLabel={`Question ${question.id} medical image`}
+              <RichExplanation
+                html={question.questionHtml}
+                fallback={question.text}
+                textStyle={styles.questionText}
+                inlineBlocks
               />
+              {question.difficulty || question.tags?.length ? (
+                <Text style={styles.questionMetadata}>
+                  {[question.difficulty, ...(question.tags || [])].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
             </GlassCard>
+          )}
+          {question.image ? (
+            isAssessment ? (
+              <View style={styles.assessmentImageFrame}>
+                <Image
+                  source={question.image}
+                  resizeMode="contain"
+                  style={[styles.questionImage, { width: imageWidth, height: imageHeight }]}
+                  accessibilityLabel={`Question ${question.id} medical image`}
+                />
+              </View>
+            ) : (
+              <GlassCard
+                {...glassCardEffects}
+                radius={20}
+                style={styles.imageFrame}
+                contentStyle={styles.imageFrameContent}
+              >
+                <Image
+                  source={question.image}
+                  resizeMode="contain"
+                  style={[
+                    styles.questionImage,
+                    { width: imageWidth, height: imageHeight },
+                  ]}
+                  accessibilityLabel={`Question ${question.id} medical image`}
+                />
+              </GlassCard>
+            )
           ) : null}
 
-          <Text style={styles.sectionHeading}>Choose the correct answer</Text>
+          {!isAssessment ? <Text style={styles.sectionHeading}>Choose the correct answer</Text> : null}
           <View style={styles.options}>
             {question.options.map((option, index) => {
               let state = selectedOption === index ? 'selected' : 'default';
+              if (
+                selectedOption === index &&
+                isAssessment &&
+                revealAnswersAfterCompletion &&
+                !revealAnswersImmediately
+              ) {
+                state = 'selected-after-completion';
+              }
               if (submitted && Number.isInteger(question.answer)) {
                 if (index === question.answer) {
                   state = 'correct';
@@ -468,6 +607,7 @@ export default function QuestionScreen({
                   label={OPTION_LABELS[index]}
                   text={option}
                   state={state}
+                  isAssessment={isAssessment}
                   onPress={() => {
                     setAnswers((currentAnswers) => {
                       const nextAnswers = [...currentAnswers];
@@ -581,7 +721,7 @@ export default function QuestionScreen({
           ) : null}
         </ScrollView>
       </View>
-      <Pressable
+      {!isAssessment ? <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open test actions"
         accessibilityState={{ expanded: activePanel !== null }}
@@ -596,7 +736,7 @@ export default function QuestionScreen({
           style={styles.attemptFabGradient}
         />
         <Feather name="menu" size={26} color="#FFFFFF" />
-      </Pressable>
+      </Pressable> : null}
       <Modal
         animationType="fade"
         transparent
@@ -645,95 +785,176 @@ export default function QuestionScreen({
               </Pressable>
             </GlassCard>
           ) : activePanel === 'attempts' ? (
-            <GlassCard
-              {...glassCardEffects}
-              radius={26}
-              style={styles.attemptPanel}
-              contentStyle={styles.attemptPanelContent}
+            <View
+              style={[
+                styles.attemptPanel,
+                {
+                  paddingTop: insets.top,
+                  paddingBottom: Math.max(insets.bottom, 12),
+                },
+              ]}
             >
-              <View style={styles.attemptPanelHeader}>
-                <Text style={styles.attemptPanelTitle}>Questions</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close question list"
-                  onPress={() => setActivePanel(null)}
-                  style={styles.closeAttemptButton}
-                >
-                  <Feather name="x" size={22} color="#10166B" />
-                </Pressable>
-              </View>
-              <Text style={styles.attemptCount}>
-                Attempted <Text style={styles.attemptCountNumber}>{attemptedCount}</Text>
-                {' / '}{questions.length}
-              </Text>
-              <ScrollView
-                style={styles.questionGridScroll}
-                contentContainerStyle={styles.questionGrid}
-                showsVerticalScrollIndicator={false}
-              >
-                {questions.map((item, index) => {
-                  const isAttempted = answers[index] !== null;
-                  const isCurrent = index === questionIndex;
+              <View style={styles.attemptTabs}>
+                {['grid', 'list'].map((view) => {
+                  const isSelected = attemptView === view;
                   return (
                     <Pressable
-                      key={item.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Go to question ${index + 1}${isAttempted ? ', attempted' : ', not attempted'}`}
-                      onPress={() => {
-                        changeQuestion(index);
-                        setActivePanel(null);
-                      }}
-                      style={styles.questionGridItemPressable}
+                      key={view}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setAttemptView(view)}
+                      style={[styles.attemptTab, isSelected && styles.attemptTabSelected]}
                     >
-                      <GlassCard
-                        {...glassCardEffects}
-                        radius={21}
-                        strokeOpacity={0}
-                        style={styles.questionGridItemGlass}
-                        contentStyle={[
-                          styles.questionGridItem,
-                          isAttempted && styles.questionGridItemAttempted,
-                          isCurrent && styles.questionGridItemCurrent,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.questionGridNumber,
-                            isAttempted && styles.questionGridNumberAttempted,
-                          ]}
-                        >
-                          {index + 1}
-                        </Text>
-                      </GlassCard>
+                      <Text style={[styles.attemptTabText, isSelected && styles.attemptTabTextSelected]}>
+                        {view === 'grid' ? 'Grid View' : 'List View'}
+                      </Text>
                     </Pressable>
                   );
                 })}
-              </ScrollView>
-              <View style={styles.questionLegend}>
-                <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, styles.legendDotAttempted]} />
-                  <Text style={styles.legendText}>Attempted</Text>
-                </View>
-                <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, styles.legendDotUnattempted]} />
-                  <Text style={styles.legendText}>Not attempted</Text>
-                </View>
               </View>
+
+              <ScrollView
+                style={styles.attemptPanelScroll}
+                contentContainerStyle={styles.attemptPanelContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActivePanel(null);
+                    setConfirmation({
+                      title: 'Assessment instructions',
+                      message: 'Select a question number to go to it. Blue questions are answered; outlined questions are unanswered.',
+                      actions: [{ label: 'Got it', variant: 'primary' }],
+                    });
+                  }}
+                  style={styles.instructionsRow}
+                >
+                  <Feather name="info" size={28} color="#111111" />
+                  <Text style={styles.instructionsText}>View Instructions</Text>
+                </Pressable>
+
+                <View style={styles.questionLegend}>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, styles.legendDotAttempted]} />
+                    <Text style={styles.legendText}>Attempted</Text>
+                  </View>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, styles.legendDotUnattempted]} />
+                    <Text style={styles.legendText}>Unattempted</Text>
+                  </View>
+                </View>
+
+                <View style={styles.attemptSectionHeader}>
+                  <Text style={styles.attemptSectionTitle}>Test</Text>
+                  <Feather name="chevron-up" size={24} color="#89939A" />
+                </View>
+                <View style={styles.attemptProgressTrack}>
+                  <View style={[styles.attemptProgressFill, { width: `${attemptProgress * 100}%` }]} />
+                </View>
+                <View style={styles.attemptTotals}>
+                  <View style={styles.attemptTotalItem}>
+                    <View style={[styles.legendDot, styles.legendDotAttempted]} />
+                    <Text style={styles.attemptTotalText}>{attemptedCount} Attempted</Text>
+                  </View>
+                  <View style={styles.attemptTotalItem}>
+                    <View style={[styles.legendDot, styles.legendDotUnattempted]} />
+                    <Text style={styles.attemptTotalText}>{unansweredCount} Unattempted</Text>
+                  </View>
+                </View>
+
+                {attemptView === 'grid' ? (
+                  <View style={styles.questionGrid}>
+                    {questions.map((item, index) => {
+                      const isAttempted = answers[index] !== null;
+                      const isCurrent = index === questionIndex;
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Go to question ${index + 1}${isAttempted ? ', attempted' : ', unattempted'}`}
+                          onPress={() => {
+                            changeQuestion(index);
+                            setActivePanel(null);
+                          }}
+                          style={[
+                            styles.questionGridItemPressable,
+                            {
+                              width: attemptCellSize,
+                              height: attemptCellSize,
+                              borderRadius: attemptCellSize / 2,
+                            },
+                            isAttempted && styles.questionGridItemAttempted,
+                            isCurrent && styles.questionGridItemCurrent,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.questionGridNumber,
+                              isAttempted && styles.questionGridNumberAttempted,
+                            ]}
+                          >
+                            {index + 1}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <View style={styles.questionList}>
+                    {questions.map((item, index) => {
+                      const isAttempted = answers[index] !== null;
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Go to question ${index + 1}${isAttempted ? ', attempted' : ', unattempted'}`}
+                          onPress={() => {
+                            changeQuestion(index);
+                            setActivePanel(null);
+                          }}
+                          style={[
+                            styles.questionListItem,
+                            index === questionIndex && styles.questionListItemCurrent,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.questionListNumber,
+                              isAttempted && styles.questionListNumberAttempted,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.questionGridNumber,
+                                isAttempted && styles.questionGridNumberAttempted,
+                              ]}
+                            >
+                              {index + 1}
+                            </Text>
+                          </View>
+                          <View style={styles.questionListCopy}>
+                            <Text style={styles.questionListTitle}>Question {index + 1}</Text>
+                            <Text numberOfLines={1} style={styles.questionListPrompt}>{item.text}</Text>
+                          </View>
+                          <Text style={styles.questionListStatus}>
+                            {isAttempted ? 'Attempted' : 'Unattempted'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </ScrollView>
+
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setActivePanel(null)}
-                style={styles.closeAttemptAction}
+                onPress={onFinish ? requestSubmit : () => setActivePanel(null)}
+                style={styles.attemptSubmitButton}
               >
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={theme.accent}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={styles.closeAttemptGradient}
-                />
-                <Text style={styles.closeAttemptText}>Close</Text>
+                <Text style={styles.attemptSubmitText}>{onFinish ? 'SUBMIT TEST' : 'CLOSE'}</Text>
               </Pressable>
-            </GlassCard>
+            </View>
           ) : null}
         </View>
       </Modal>
@@ -751,17 +972,25 @@ export default function QuestionScreen({
         }))}
         onRequestClose={() => setConfirmation(null)}
       />
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View style={[
+        styles.footer,
+        isAssessment && styles.assessmentFooter,
+        { paddingBottom: Math.max(insets.bottom, 12) },
+      ]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Previous question"
           accessibilityState={{ disabled: questionIndex === 0 }}
           disabled={questionIndex === 0}
           onPress={() => changeQuestion(questionIndex - 1)}
-          style={[styles.footerButton, questionIndex === 0 && styles.navigationDisabled]}
+          style={[
+            styles.footerButton,
+            isAssessment && styles.assessmentFooterButton,
+            questionIndex === 0 && (isAssessment ? styles.assessmentPreviousDisabled : styles.navigationDisabled),
+          ]}
         >
-          <Feather name="arrow-left" size={20} color="#10166B" />
-          <Text style={styles.footerPreviousText}>Previous</Text>
+          <Feather name="arrow-left" size={20} color={isAssessment ? '#555555' : '#10166B'} />
+          <Text style={[styles.footerPreviousText, isAssessment && styles.assessmentFooterText]}>Previous</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -783,23 +1012,23 @@ export default function QuestionScreen({
             }
             changeQuestion((questionIndex + 1) % questions.length);
           }}
-          style={styles.footerNextButton}
+          style={[styles.footerNextButton, isAssessment && styles.assessmentFooterNextButton]}
         >
-          <LinearGradient
+          {!isAssessment ? <LinearGradient
             pointerEvents="none"
             colors={theme.accent}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={styles.footerNextGradient}
-          />
-          <Text style={styles.footerNextText}>
+          /> : null}
+          <Text style={[styles.footerNextText, isAssessment && styles.assessmentFooterText]}>
             {isLastQuestion
               ? onFinish
                 ? selectedOption !== null ? 'Finish Test' : 'Test options'
                 : 'Restart'
               : 'Next'}
           </Text>
-          <Feather name="arrow-right" size={20} color="#FFFFFF" />
+          <Feather name="arrow-right" size={20} color={isAssessment ? '#555555' : '#FFFFFF'} />
         </Pressable>
       </View>
     </AppBackground>
@@ -838,6 +1067,60 @@ const styles = StyleSheet.create({
     fontSize: 18,
     textAlign: 'center',
     fontFamily: typography.fontFamily.semiBold,
+  },
+  assessmentHeaderButton: {
+    width: 36,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  assessmentHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  assessmentHeaderTitle: {
+    color: '#414141',
+    fontSize: 22,
+    fontFamily: typography.fontFamily.bold,
+  },
+  assessmentProgress: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    paddingHorizontal: 16,
+    borderRadius: 28,
+    backgroundColor: '#E5E5E7',
+  },
+  assessmentProgressLabel: {
+    color: '#444444',
+    fontSize: 16,
+    fontFamily: typography.fontFamily.bold,
+  },
+  assessmentProgressDivider: {
+    width: 2,
+    height: 38,
+    marginHorizontal: 12,
+    backgroundColor: '#666666',
+  },
+  assessmentTimer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  assessmentTimerLabel: {
+    color: '#555555',
+    fontSize: 10,
+    lineHeight: 13,
+    fontFamily: typography.fontFamily.semiBold,
+  },
+  assessmentTimerText: {
+    color: '#3F3F3F',
+    fontSize: 15,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+    fontFamily: typography.fontFamily.bold,
   },
   progressCard: {
     marginHorizontal: 0,
@@ -892,6 +1175,22 @@ const styles = StyleSheet.create({
   },
   questionCardContent: {
     padding: 18,
+  },
+  assessmentQuestionCard: {
+    width: '100%',
+    paddingTop: 18,
+    paddingBottom: 4,
+  },
+  assessmentQuestionText: {
+    color: '#424242',
+    fontSize: 20,
+    lineHeight: 27,
+    fontFamily: typography.fontFamily.bold,
+  },
+  assessmentImageFrame: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   questionText: {
     color: '#100568',
@@ -964,6 +1263,66 @@ const styles = StyleSheet.create({
   },
   optionGlass: {
     width: '100%',
+  },
+  assessmentOptionCard: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 22,
+    borderBottomWidth: 1,
+    borderBottomColor: '#A8A8A8',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#777777',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  assessmentOptionSelected: {
+    borderWidth: 1,
+    borderColor: '#A3A3A3',
+  },
+  assessmentOptionSelectedAfterCompletion: {
+    borderWidth: 1,
+    borderColor: '#7AB895',
+    backgroundColor: '#E7F5ED',
+  },
+  assessmentOptionCorrect: {
+    backgroundColor: '#E7F5ED',
+    borderBottomColor: '#7AB895',
+  },
+  assessmentOptionIncorrect: {
+    backgroundColor: '#FCECED',
+    borderBottomColor: '#D68A8E',
+  },
+  assessmentOptionLetter: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
+    backgroundColor: '#D8D8D8',
+  },
+  assessmentOptionLetterSelected: {
+    backgroundColor: '#C4C4C4',
+  },
+  assessmentOptionLetterAfterCompletion: {
+    backgroundColor: '#A8D8B8',
+  },
+  assessmentOptionLetterText: {
+    color: '#363636',
+    fontSize: 16,
+    fontFamily: typography.fontFamily.bold,
+  },
+  assessmentOptionText: {
+    flex: 1,
+    color: '#454545',
+    fontSize: 17,
+    lineHeight: 23,
+    fontFamily: typography.fontFamily.semiBold,
   },
   optionCard: {
     position: 'relative',
@@ -1153,6 +1512,10 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     backgroundColor: 'rgba(190,240,247,0.35)',
   },
+  assessmentFooter: {
+    paddingTop: 8,
+    backgroundColor: 'transparent',
+  },
   footerButton: {
     flex: 1,
     height: 56,
@@ -1188,6 +1551,38 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     borderRadius: 30,
   },
+  assessmentFooterButton: {
+    height: 46,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#A6A6A6',
+    borderRadius: 26,
+    backgroundColor: '#DADADA',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  assessmentPreviousDisabled: {
+    opacity: 1,
+    backgroundColor: '#DADADA',
+  },
+  assessmentFooterNextButton: {
+    height: 46,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#A6A6A6',
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#777777',
+    shadowOpacity: 0.12,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  assessmentFooterText: {
+    color: '#454545',
+    fontSize: 16,
+    fontFamily: typography.fontFamily.medium,
+  },
   navigationDisabled: {
     opacity: 0.42,
   },
@@ -1212,8 +1607,6 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
     backgroundColor: 'rgba(10,18,70,0.48)',
   },
   actionMenu: {
@@ -1241,136 +1634,222 @@ const styles = StyleSheet.create({
     color: '#D62839',
   },
   attemptPanel: {
-    width: '100%',
-  },
-  attemptPanelContent: {
-    padding: 22,
-  },
-  attemptPanelHeader: {
-    minHeight: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  attemptPanelTitle: {
-    flex: 1,
-    color: '#100568',
-    fontSize: 22,
-    textAlign: 'center',
-    fontFamily: typography.fontFamily.bold,
-  },
-  closeAttemptButton: {
     position: 'absolute',
-    right: -10,
-    width: 40,
-    height: 40,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: '84%',
+    maxWidth: 620,
+    paddingHorizontal: 20,
+    backgroundColor: '#FFFFFF',
+    elevation: 18,
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: -4, height: 0 },
+  },
+  attemptTabs: {
+    height: 64,
+    flexDirection: 'row',
+    marginHorizontal: -20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#D5DBDF',
+  },
+  attemptTab: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    borderBottomWidth: 4,
+    borderBottomColor: 'transparent',
   },
-  attemptCount: {
-    marginTop: 8,
-    marginBottom: 18,
-    color: '#100568',
+  attemptTabSelected: {
+    borderBottomColor: '#262626',
+  },
+  attemptTabText: {
+    color: '#8B969B',
     fontSize: 16,
-    textAlign: 'center',
     fontFamily: typography.fontFamily.semiBold,
   },
-  attemptCountNumber: {
-    color: '#D62839',
+  attemptTabTextSelected: {
+    color: '#282828',
+  },
+  attemptPanelScroll: {
+    flex: 1,
+  },
+  attemptPanelContent: {
+    paddingBottom: 20,
+  },
+  instructionsRow: {
+    minHeight: 92,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#D5DBDF',
+  },
+  instructionsText: {
+    color: '#292929',
+    fontSize: 19,
+    fontFamily: typography.fontFamily.medium,
+  },
+  attemptSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 44,
+    marginBottom: 12,
+  },
+  attemptSectionTitle: {
+    color: '#292929',
+    fontSize: 20,
     fontFamily: typography.fontFamily.bold,
+  },
+  attemptProgressTrack: {
+    height: 6,
+    overflow: 'hidden',
+    borderRadius: 3,
+    backgroundColor: '#E2E6E8',
+  },
+  attemptProgressFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#4C8BF5',
+  },
+  attemptTotals: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 22,
+    marginTop: 24,
+  },
+  attemptTotalItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  attemptTotalText: {
+    color: '#3E4549',
+    fontSize: 13,
+    fontFamily: typography.fontFamily.medium,
   },
   questionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     gap: 10,
-  },
-  questionGridScroll: {
-    maxHeight: 300,
-    flexGrow: 0,
+    marginTop: 22,
   },
   questionLegend: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 18,
-    marginTop: 18,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 22,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 9,
   },
   legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
   },
   legendDotAttempted: {
-    backgroundColor: '#012169',
+    backgroundColor: '#4C8BF5',
   },
   legendDotUnattempted: {
-    backgroundColor: '#9299A8',
+    backgroundColor: '#929CA1',
   },
   legendText: {
-    color: '#44516E',
-    fontSize: 12,
+    color: '#3E4549',
+    fontSize: 13,
     fontFamily: typography.fontFamily.medium,
   },
-  questionGridItem: {
-    width: 42,
-    height: 42,
+  questionGridItemPressable: {
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(16,22,107,0.22)',
-    borderRadius: 21,
-    backgroundColor: 'transparent',
+    borderColor: '#89959A',
+    backgroundColor: '#FFFFFF',
   },
   questionGridItemAttempted: {
-    borderColor: '#012169',
-    backgroundColor: '#012169',
-  },
-  questionGridItemPressable: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-  },
-  questionGridItemGlass: {
-    width: 42,
-    height: 42,
+    borderColor: '#4C8BF5',
+    backgroundColor: '#4C8BF5',
   },
   questionGridItemCurrent: {
     borderWidth: 2,
-    borderColor: '#10166B',
+    borderColor: '#202020',
   },
   questionGridNumber: {
-    color: '#10166B',
-    fontSize: 15,
+    color: '#333333',
+    fontSize: 14,
     fontFamily: typography.fontFamily.semiBold,
   },
   questionGridNumberAttempted: {
     color: '#FFFFFF',
     fontFamily: typography.fontFamily.bold,
   },
-  closeAttemptAction: {
-    position: 'relative',
-    overflow: 'hidden',
-    minHeight: 48,
+  questionList: {
+    gap: 8,
+    marginTop: 22,
+  },
+  questionListItem: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#E0E5E7',
+    borderRadius: 12,
+  },
+  questionListItemCurrent: {
+    borderColor: '#4C8BF5',
+  },
+  questionListNumber: {
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 20,
-    borderRadius: 24,
-    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: '#929CA1',
+    borderRadius: 19,
   },
-  closeAttemptGradient: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 24,
+  questionListNumberAttempted: {
+    borderColor: '#4C8BF5',
+    backgroundColor: '#4C8BF5',
   },
-  closeAttemptText: {
+  questionListCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  questionListTitle: {
+    color: '#292929',
+    fontSize: 14,
+    fontFamily: typography.fontFamily.semiBold,
+  },
+  questionListPrompt: {
+    color: '#6B7478',
+    fontSize: 12,
+    fontFamily: typography.fontFamily.regular,
+  },
+  questionListStatus: {
+    color: '#6B7478',
+    fontSize: 10,
+    fontFamily: typography.fontFamily.medium,
+  },
+  attemptSubmitButton: {
+    minHeight: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+    borderRadius: 14,
+    backgroundColor: '#88A6B0',
+  },
+  attemptSubmitText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 17,
     fontFamily: typography.fontFamily.bold,
   },
   footerPreviousText: {

@@ -6,10 +6,10 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
+import Text from '../../components/AppText';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
@@ -30,6 +30,7 @@ export default function StudyFileLibraryScreen({
   areaType,
   title,
   subtitle,
+  hasProductAccess = false,
   onBack,
   onNavigate,
   onNotificationPress,
@@ -147,33 +148,55 @@ export default function StudyFileLibraryScreen({
         ) : selectedSubject ? (
           visibleFiles.length ? (
             <View style={styles.list}>
-              {visibleFiles.map((file) => (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${file.materialTitle}`}
-                  key={file.id}
-                  onPress={() => onOpenFile?.(file)}
-                  style={({ pressed }) => [styles.filePressable, { opacity: pressed ? 0.88 : 1 }]}
-                >
-                  <GlassCard {...glassCardEffects} radius={20} contentStyle={styles.fileCard}>
-                    <View style={styles.fileIcon}>
-                      {file.mimeType === 'application/pdf'
-                        ? <Ionicons name="document-text-outline" size={25} color={theme.navy} />
-                        : <Feather name="image" size={24} color={theme.navy} />}
-                    </View>
-                    <View style={styles.fileInfo}>
-                      <Text style={styles.fileTitle}>{file.materialTitle}</Text>
-                      {file.description ? (
-                        <Text numberOfLines={2} style={styles.fileDescription}>{file.description}</Text>
-                      ) : null}
-                      <Text style={styles.fileMeta}>
-                        {[file.instructor, formatFileSize(file.fileSize)].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    <Feather name="chevron-right" size={20} color={theme.muted} />
-                  </GlassCard>
-                </Pressable>
-              ))}
+              {visibleFiles.map((file) => {
+                const fileSize = formatFileSize(file.fileSize);
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${file.materialTitle}${hasProductAccess ? '' : ', payment required'}`}
+                    key={file.id}
+                    onPress={() => onOpenFile?.(file)}
+                    style={({ pressed }) => [styles.filePressable, { opacity: pressed ? 0.88 : 1 }]}
+                  >
+                    <GlassCard {...glassCardEffects} radius={20} contentStyle={styles.fileCard}>
+                      <View style={styles.fileIcon}>
+                        {file.mimeType === 'application/pdf'
+                          ? <Ionicons name="document-text-outline" size={25} color={theme.navy} />
+                          : <Feather name="image" size={24} color={theme.navy} />}
+                      </View>
+                      <View style={styles.fileInfo}>
+                        <Text style={styles.fileTitle}>{file.materialTitle}</Text>
+                        {file.description ? (
+                          <Text numberOfLines={2} style={styles.fileDescription}>{file.description}</Text>
+                        ) : null}
+                        {file.instructor || fileSize ? (
+                          <View style={styles.fileMetaRow}>
+                            <View style={styles.instructorCopy}>
+                              {file.instructor ? (
+                                <>
+                                  <Text numberOfLines={1} style={styles.instructorName}>
+                                    {file.instructor}
+                                  </Text>
+                                  <Text style={styles.instructorLabel}>Instructor</Text>
+                                </>
+                              ) : null}
+                            </View>
+                            {fileSize ? <Text style={styles.fileMeta}>{fileSize}</Text> : null}
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={styles.fileActions}>
+                        <Feather
+                          name={hasProductAccess ? 'unlock' : 'lock'}
+                          size={16}
+                          color={hasProductAccess ? theme.teal : theme.muted}
+                        />
+                        <Feather name="chevron-right" size={20} color={theme.muted} />
+                      </View>
+                    </GlassCard>
+                  </Pressable>
+                );
+              })}
             </View>
           ) : (
             <View style={styles.state}>
@@ -351,6 +374,11 @@ const styles = StyleSheet.create({
   fileInfo: {
     flex: 1,
   },
+  fileActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   fileTitle: {
     color: theme.navy,
     fontSize: 16,
@@ -363,8 +391,28 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: typography.fontFamily.regular,
   },
-  fileMeta: {
+  fileMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
     marginTop: 5,
+  },
+  instructorCopy: {
+    flex: 1,
+  },
+  instructorName: {
+    color: theme.navy,
+    fontSize: 13,
+    fontFamily: typography.fontFamily.semiBold,
+  },
+  instructorLabel: {
+    marginTop: 1,
+    color: theme.muted,
+    fontSize: 11,
+    fontFamily: typography.fontFamily.regular,
+  },
+  fileMeta: {
     color: theme.muted,
     fontSize: 12,
     fontFamily: typography.fontFamily.regular,

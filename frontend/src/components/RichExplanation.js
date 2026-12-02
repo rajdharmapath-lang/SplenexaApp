@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import Text from './AppText';
 import typography from '../theme/typography';
 
 const VOID_TAGS = new Set(['br', 'img', 'hr']);
