@@ -1301,46 +1301,6 @@ export default function MainTabs({
     setActiveScreen('notifications');
   };
 
-  const openNotification = (notificationId) => {
-    switch (notificationId) {
-      case 'anatomy-video':
-        openProductIfEntitled('video-library', 'Videos', () => {
-          setLibraryReturnScreen('notifications');
-          setActiveScreen('videos');
-        });
-        break;
-      case 'anatomy-pdf':
-        openProductIfEntitled('pdf-library', 'File Library', () => {
-          openPreview('Anatomy', 'File Library', 'notifications');
-        });
-        break;
-      case 'anatomy-image':
-        openProductIfEntitled('image-based-test', 'Image Bank', () => {
-          openPreview('Anatomy', 'Image Bank', 'notifications');
-        });
-        break;
-      case 'grand-test-4':
-        openQuestion('Grand Test 4', 'grandTest');
-        break;
-      case 'subject-wise-test':
-        setResultSubjectName('Anatomy');
-        openQuestion('Anatomy · Subject-wise Test', 'subjectWiseTest');
-        break;
-      case 'qbank-anatomy':
-        setLibraryReturnScreen('notifications');
-        setSelectedQBankProductId(null);
-        setActiveScreen('qBank');
-        break;
-      case 'image-based-test-4':
-        openProductIfEntitled('image-based-test', 'Image Based Tests', () =>
-          openQuestion('IBT 4', 'imageBasedTest'),
-        );
-        break;
-      default:
-        break;
-    }
-  };
-
   const finishTest = async (evaluatedResult) => {
     const testKey = questionTestKey || `${questionReturnScreen}:${questionTitle}`;
     const existing = attemptHistoryRef.current.find((item) => item.key === testKey);
@@ -1797,7 +1757,6 @@ export default function MainTabs({
         onBack={() => setActiveScreen(notificationReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
-        onOpenNotification={openNotification}
       />,
     );
   }

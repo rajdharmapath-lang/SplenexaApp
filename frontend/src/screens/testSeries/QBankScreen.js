@@ -19,28 +19,9 @@ import AppBackground from '../../components/AppBackground';
 import QuestionScreen from './QuestionScreen';
 import GrandTestResultScreen from './GrandTestResultScreen';
 import { fetchQuestionBank } from '../../services/questionBankService';
+import { getSubjectKey, SUBJECT_CARDS } from '../../data/subjectCards';
 
-const SUBJECT_ICONS = {
-  anatomy: require('../../assets/images/subjects/icons/anatomy.png'),
-  anesthesia: require('../../assets/images/subjects/icons/anesthesia.png'),
-  biochemistry: require('../../assets/images/subjects/icons/biochemistry.png'),
-  dermatology: require('../../assets/images/subjects/icons/dermatology.png'),
-  ent: require('../../assets/images/subjects/icons/ent.png'),
-  'forensic-medicine': require('../../assets/images/subjects/icons/forensic-medicine.png'),
-  'internal-medicine': require('../../assets/images/subjects/icons/internal-medicine.png'),
-  microbiology: require('../../assets/images/subjects/icons/microbiology.png'),
-  'obs-gyne': require('../../assets/images/subjects/icons/obs-gyne.png'),
-  ophthalmology: require('../../assets/images/subjects/icons/ophthalmology.png'),
-  orthopedics: require('../../assets/images/subjects/icons/orthopedics.png'),
-  pathology: require('../../assets/images/subjects/icons/pathology.png'),
-  pediatrics: require('../../assets/images/subjects/icons/pediatrics.png'),
-  pharmacology: require('../../assets/images/subjects/icons/pharmacology.png'),
-  physiology: require('../../assets/images/subjects/icons/physiology.png'),
-  psm: require('../../assets/images/subjects/icons/psm.png'),
-  psychiatry: require('../../assets/images/subjects/icons/psychiatry.png'),
-  radiology: require('../../assets/images/subjects/icons/radiology.png'),
-  surgery: require('../../assets/images/subjects/icons/surgery.png'),
-};
+const SUBJECT_IMAGES = new Map(SUBJECT_CARDS.map(({ key, image }) => [key, image]));
 
 function stripHtml(value) {
   return String(value || '')
@@ -598,7 +579,7 @@ export default function QBankScreen({
                 <SelectionCard
                   key={subject.id}
                   title={subject.name}
-                  icon={SUBJECT_ICONS[subject.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] || null}
+                  icon={SUBJECT_IMAGES.get(getSubjectKey(subject.name)) || null}
                   count={questionCount(subject, null)}
                   testDetails={hasTopics ? undefined : getTestDetails(subject)}
                   onPress={() => {

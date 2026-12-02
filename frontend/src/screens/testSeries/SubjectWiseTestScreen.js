@@ -13,28 +13,32 @@ import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
 import GlassCard, { glassCardEffects } from '../../components/GlassCard';
 import AppBackground from '../../components/AppBackground';
+import { getSubjectKey, SUBJECT_CARDS } from '../../data/subjectCards';
 
 const SUBJECTS = [
-  { id: 'anatomy', name: 'Anatomy', icon: require('../../assets/images/subjects/icons/anatomy.png') },
-  { id: 'physiology', name: 'Physiology', icon: require('../../assets/images/subjects/icons/physiology.png') },
-  { id: 'biochemistry', name: 'Biochemistry', icon: require('../../assets/images/subjects/icons/biochemistry.png') },
-  { id: 'psm', name: 'PSM', icon: require('../../assets/images/subjects/icons/psm.png') },
-  { id: 'pharmacology', name: 'Pharmacology', icon: require('../../assets/images/subjects/icons/pharmacology.png') },
-  { id: 'pathology', name: 'Pathology', icon: require('../../assets/images/subjects/icons/pathology.png') },
-  { id: 'microbiology', name: 'Microbiology', icon: require('../../assets/images/subjects/icons/microbiology.png') },
-  { id: 'internal-medicine', name: 'Internal Medicine', icon: require('../../assets/images/subjects/icons/internal-medicine.png') },
-  { id: 'surgery', name: 'Surgery', icon: require('../../assets/images/subjects/icons/surgery.png') },
-  { id: 'obs-gyne', name: 'Obs-Gyne', icon: require('../../assets/images/subjects/icons/obs-gyne.png') },
-  { id: 'ophthalmology', name: 'Ophthalmology', icon: require('../../assets/images/subjects/icons/ophthalmology.png') },
-  { id: 'orthopedics', name: 'Orthopedics', icon: require('../../assets/images/subjects/icons/orthopedics.png') },
-  { id: 'pediatrics', name: 'Pediatrics', icon: require('../../assets/images/subjects/icons/pediatrics.png') },
-  { id: 'forensic-medicine', name: 'Forensic Medicine', icon: require('../../assets/images/subjects/icons/forensic-medicine.png') },
-  { id: 'ent', name: 'ENT', icon: require('../../assets/images/subjects/icons/ent.png') },
-  { id: 'radiology', name: 'Radiology', icon: require('../../assets/images/subjects/icons/radiology.png') },
-  { id: 'psychiatry', name: 'Psychiatry', icon: require('../../assets/images/subjects/icons/psychiatry.png') },
-  { id: 'anesthesia', name: 'Anesthesia', icon: require('../../assets/images/subjects/icons/anesthesia.png') },
-  { id: 'dermatology', name: 'Dermatology', icon: require('../../assets/images/subjects/icons/dermatology.png') },
-];
+  { id: 'anatomy', name: 'Anatomy' },
+  { id: 'physiology', name: 'Physiology' },
+  { id: 'biochemistry', name: 'Biochemistry' },
+  { id: 'psm', name: 'PSM' },
+  { id: 'pharmacology', name: 'Pharmacology' },
+  { id: 'pathology', name: 'Pathology' },
+  { id: 'microbiology', name: 'Microbiology' },
+  { id: 'internal-medicine', name: 'Internal Medicine' },
+  { id: 'surgery', name: 'Surgery' },
+  { id: 'obs-gyne', name: 'Obs-Gyne' },
+  { id: 'ophthalmology', name: 'Ophthalmology' },
+  { id: 'orthopedics', name: 'Orthopedics' },
+  { id: 'pediatrics', name: 'Pediatrics' },
+  { id: 'forensic-medicine', name: 'Forensic Medicine' },
+  { id: 'ent', name: 'ENT' },
+  { id: 'radiology', name: 'Radiology' },
+  { id: 'psychiatry', name: 'Psychiatry' },
+  { id: 'anesthesia', name: 'Anesthesia' },
+  { id: 'dermatology', name: 'Dermatology' },
+].map((subject) => ({
+  ...subject,
+  icon: SUBJECT_CARDS.find((card) => card.key === getSubjectKey(subject.id))?.image,
+}));
 
 function SubjectIcon({ source, name }) {
   return <Image source={source} style={styles.subjectIcon} accessibilityLabel={`${name} icon`} />;
