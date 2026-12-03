@@ -12,6 +12,7 @@ import {
 import Text from '../../components/AppText';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
@@ -24,6 +25,31 @@ function formatFileSize(fileSize) {
   return fileSize >= 1024 * 1024
     ? `${(fileSize / (1024 * 1024)).toFixed(1)} MB`
     : `${Math.max(1, Math.round(fileSize / 1024))} KB`;
+}
+
+function PdfSubjectIcon() {
+  return (
+    <Svg width={54} height={60} viewBox="0 0 72 80">
+      <Path
+        d="M18 5h24l14 14v51H18z M42 5v14h14 M26 34h21 M26 43h21"
+        fill="none"
+        stroke={theme.navy}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <SvgText
+        x="37"
+        y="62"
+        fill={theme.navy}
+        fontSize="13"
+        fontWeight="700"
+        textAnchor="middle"
+      >
+        PDF
+      </SvgText>
+    </Svg>
+  );
 }
 
 export default function StudyFileLibraryScreen({
@@ -150,10 +176,12 @@ export default function StudyFileLibraryScreen({
             <View style={styles.list}>
               {visibleFiles.map((file) => {
                 const fileSize = formatFileSize(file.fileSize);
+                const isFree = file.accessType === 'Free';
+                const isUnlocked = isFree || hasProductAccess;
                 return (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Open ${file.materialTitle}${hasProductAccess ? '' : ', payment required'}`}
+                    accessibilityLabel={`Open ${file.materialTitle}${isFree || hasProductAccess ? '' : ', locked, payment required'}`}
                     key={file.id}
                     onPress={() => onOpenFile?.(file)}
                     style={({ pressed }) => [styles.filePressable, { opacity: pressed ? 0.88 : 1 }]}
@@ -187,9 +215,9 @@ export default function StudyFileLibraryScreen({
                       </View>
                       <View style={styles.fileActions}>
                         <Feather
-                          name={hasProductAccess ? 'unlock' : 'lock'}
+                          name={isUnlocked ? 'unlock' : 'lock'}
                           size={16}
-                          color={hasProductAccess ? theme.teal : theme.muted}
+                          color={isUnlocked ? theme.teal : theme.muted}
                         />
                         <Feather name="chevron-right" size={20} color={theme.muted} />
                       </View>
@@ -216,21 +244,26 @@ export default function StudyFileLibraryScreen({
                   accessibilityLabel={`${subject}, ${count} files`}
                   key={subject}
                   onPress={() => openSubject(subject)}
-                  style={({ pressed }) => [styles.subjectPressable, { opacity: pressed ? 0.9 : 1 }]}
+                  style={({ pressed }) => [
+                    styles.subjectPressable,
+                    { opacity: pressed ? 0.9 : 1 },
+                  ]}
                 >
                   <GlassCard {...glassCardEffects} radius={22} contentStyle={styles.subjectCard}>
                     <View style={styles.subjectVisual}>
-                      {subjectImage ? (
+                      {areaType === 'image_bank' && subjectImage ? (
                         <Image
                           source={subjectImage}
                           resizeMode="contain"
                           style={styles.subjectImage}
                         />
                       ) : (
-                        <View style={styles.subjectIcon}>
-                          {areaType === 'pdf'
-                            ? <Ionicons name="document-text-outline" size={34} color={theme.navy} />
-                            : <Feather name="image" size={32} color={theme.navy} />}
+                        <View style={styles.subjectIconTile}>
+                          {areaType === 'pdf' ? (
+                            <PdfSubjectIcon />
+                          ) : (
+                            <Feather name="image" size={32} color={theme.navy} />
+                          )}
                         </View>
                       )}
                     </View>
@@ -311,7 +344,6 @@ const styles = StyleSheet.create({
   subjectPressable: {
     width: '48%',
     minWidth: '47%',
-    flexGrow: 1,
   },
   subjectCard: {
     minHeight: 190,
@@ -326,13 +358,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  subjectIcon: {
-    width: 54,
-    height: 54,
+  subjectIconTile: {
+    width: 108,
+    height: 108,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
-    backgroundColor: 'rgba(170,220,245,0.35)',
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.35)',
   },
   subjectImage: {
     width: 104,

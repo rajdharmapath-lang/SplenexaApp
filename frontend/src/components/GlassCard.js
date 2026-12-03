@@ -36,6 +36,7 @@ export const glassCardEffects = {
 export default function GlassCard({
   children,
   style,
+  clipStyle,
   contentStyle,
   radius = 26,
   strokeWidth = 5,
@@ -53,6 +54,7 @@ export default function GlassCard({
       <View
         style={[
           styles.clip,
+          clipStyle,
           {
             borderRadius: radius,
             backgroundColor: `rgba(255,255,255,${fillOpacity})`,

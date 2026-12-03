@@ -13,7 +13,6 @@ import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-na
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
-import SubjectPerformanceCard from '../../components/SubjectPerformanceCard';
 import AppBackground from '../../components/AppBackground';
 import RichExplanation from '../../components/RichExplanation';
 import typography from '../../theme/typography';
@@ -453,13 +452,6 @@ export default function GrandTestResultScreen({
               <Feather name="arrow-right" size={26} color="#FFFFFF" />
             </LinearGradient>
           </Pressable>
-        ) : null}
-
-        {!isSubjectWise && Array.isArray(result.subjects) && result.subjects.length ? (
-          <>
-            <Text style={styles.section}>Subject Performance</Text>
-            <SubjectPerformanceCard subjects={result.subjects} />
-          </>
         ) : null}
 
         {!isSubjectWise && (!result.isEvaluated || result.isScheduledAssessment) ? (

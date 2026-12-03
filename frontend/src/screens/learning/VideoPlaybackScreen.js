@@ -61,10 +61,124 @@ export default function VideoPlaybackScreen({
     const mimeType = escapeHtmlAttribute(content.mimeType);
     return `<!doctype html>
       <html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-      <style>html,body{margin:0;width:100%;height:100%;background:#050f26}video{width:100%;height:100%;object-fit:contain;background:#050f26}</style>
-      </head><body><video controls autoplay playsinline preload="metadata">
-      <source src="${url}" type="${mimeType}">Video playback is not supported on this device.
-      </video></body></html>`;
+      <style>
+        html,body{margin:0;width:100%;height:100%;background:#050f26}
+        body{overflow:hidden;font-family:Arial,sans-serif}
+        .player{position:relative;width:100%;height:100%;overflow:hidden;background:#050f26}
+        video{display:block;width:100%;height:100%;object-fit:contain;background:#050f26}
+        .seek-controls{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:72px;pointer-events:none}
+        .seek-controls button{width:60px;height:42px;border:1px solid rgba(255,255,255,.55);border-radius:24px;background:rgba(5,15,38,.72);color:#fff;font:600 14px Arial,sans-serif;pointer-events:auto;touch-action:manipulation}
+        .player-controls{position:absolute;right:0;bottom:0;left:0;z-index:3;display:flex;flex-direction:column;gap:5px;padding:22px 12px 9px;background:linear-gradient(transparent,rgba(0,0,0,.82));color:#fff}
+        .timeline{width:100%;height:16px;margin:0;accent-color:#fff;touch-action:pan-x}
+        .control-row{display:flex;align-items:center;gap:10px;min-height:28px}
+        .control-row button{min-width:30px;height:30px;padding:0;border:0;background:transparent;color:#fff;font:14px Arial,sans-serif;touch-action:manipulation}
+        .play-toggle{font-size:18px!important}
+        .time-display{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+        .control-spacer{flex:1}
+        .speed-toggle{min-width:38px!important;font-weight:600!important}
+        .fullscreen-toggle{font-size:18px!important}
+        .player.is-fullscreen{position:fixed;inset:0;z-index:9999}
+      </style>
+      </head><body><div class="player">
+        <video id="video-player" autoplay playsinline preload="metadata" oncontextmenu="return false">
+          <source src="${url}" type="${mimeType}">Video playback is not supported on this device.
+        </video>
+        <div class="seek-controls">
+          <button type="button" data-seek="-10" aria-label="Back 10 seconds">−10s</button>
+          <button type="button" data-seek="10" aria-label="Forward 10 seconds">+10s</button>
+        </div>
+        <div class="player-controls">
+          <input class="timeline" id="timeline" type="range" min="0" max="1000" value="0" aria-label="Seek video">
+          <div class="control-row">
+            <button class="play-toggle" id="play-toggle" type="button" aria-label="Pause video">Ⅱ</button>
+            <span class="time-display" id="time-display">0:00 / 0:00</span>
+            <span class="control-spacer"></span>
+            <button id="volume-toggle" type="button" aria-label="Mute video">🔊</button>
+            <button class="speed-toggle" id="speed-toggle" type="button" aria-label="Playback speed">1×</button>
+            <button class="fullscreen-toggle" id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">⛶</button>
+          </div>
+        </div>
+      </div>
+      <script>
+        const video = document.getElementById('video-player');
+        const player = document.querySelector('.player');
+        const timeline = document.getElementById('timeline');
+        const timeDisplay = document.getElementById('time-display');
+        const playToggle = document.getElementById('play-toggle');
+        const volumeToggle = document.getElementById('volume-toggle');
+        const speedToggle = document.getElementById('speed-toggle');
+        let seeking = false;
+        const speeds = [1, 1.25, 1.5, 2];
+        let speedIndex = 0;
+        const formatTime = (seconds) => {
+          if (!Number.isFinite(seconds)) return '0:00';
+          const total = Math.max(0, Math.floor(seconds));
+          const minutes = Math.floor(total / 60);
+          const remainingSeconds = String(total % 60).padStart(2, '0');
+          if (minutes < 60) return minutes + ':' + remainingSeconds;
+          const hours = Math.floor(minutes / 60);
+          return hours + ':' + String(minutes % 60).padStart(2, '0') + ':' + remainingSeconds;
+        };
+        const updateProgress = () => {
+          const duration = video.duration;
+          if (!seeking && Number.isFinite(duration) && duration > 0) {
+            timeline.value = String((video.currentTime / duration) * 1000);
+          }
+          timeDisplay.textContent = formatTime(video.currentTime) + ' / ' + formatTime(duration);
+        };
+        const updatePlayButton = () => {
+          playToggle.textContent = video.paused ? '▶' : 'Ⅱ';
+          playToggle.setAttribute('aria-label', video.paused ? 'Play video' : 'Pause video');
+        };
+        video.addEventListener('timeupdate', updateProgress);
+        video.addEventListener('loadedmetadata', updateProgress);
+        video.addEventListener('durationchange', updateProgress);
+        video.addEventListener('play', updatePlayButton);
+        video.addEventListener('pause', updatePlayButton);
+        timeline.addEventListener('input', () => {
+          seeking = true;
+          const previewTime = (Number(timeline.value) / 1000) * video.duration;
+          timeDisplay.textContent = formatTime(previewTime) + ' / ' + formatTime(video.duration);
+        });
+        timeline.addEventListener('change', () => {
+          if (Number.isFinite(video.duration)) {
+            video.currentTime = (Number(timeline.value) / 1000) * video.duration;
+          }
+          seeking = false;
+          updateProgress();
+        });
+        playToggle.addEventListener('click', () => {
+          if (video.paused) video.play();
+          else video.pause();
+        });
+        volumeToggle.addEventListener('click', () => {
+          video.muted = !video.muted;
+          volumeToggle.textContent = video.muted ? '🔇' : '🔊';
+          volumeToggle.setAttribute('aria-label', video.muted ? 'Unmute video' : 'Mute video');
+        });
+        speedToggle.addEventListener('click', () => {
+          speedIndex = (speedIndex + 1) % speeds.length;
+          video.playbackRate = speeds[speedIndex];
+          speedToggle.textContent = speeds[speedIndex] + '×';
+        });
+        document.getElementById('fullscreen-toggle').addEventListener('click', () => {
+          if (document.fullscreenElement) {
+            document.exitFullscreen();
+          } else if (video.requestFullscreen) {
+            video.requestFullscreen();
+          } else {
+            player.classList.toggle('is-fullscreen');
+          }
+        });
+        document.querySelectorAll('[data-seek]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const target = Math.max(0, video.currentTime + Number(button.dataset.seek));
+            video.currentTime = Number.isFinite(video.duration) ? Math.min(target, video.duration) : target;
+          });
+        });
+        updateProgress();
+        updatePlayButton();
+      </script></body></html>`;
   }, [content]);
 
   return (
@@ -86,7 +200,13 @@ export default function VideoPlaybackScreen({
         </View>
         <Text style={styles.subtitle}>{video.doctor?.name || video.subject}</Text>
 
-        <GlassCard {...glassCardEffects} radius={22} style={styles.playerCard}>
+        <GlassCard
+          {...glassCardEffects}
+          radius={22}
+          style={styles.playerCard}
+          clipStyle={styles.playerClip}
+          contentStyle={styles.playerContent}
+        >
           {loading ? (
             <View style={styles.state}>
               <ActivityIndicator color={theme.navy} />
@@ -162,6 +282,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 220,
     overflow: 'hidden',
+  },
+  playerClip: {
+    flex: 1,
+  },
+  playerContent: {
+    flex: 1,
   },
   webView: {
     flex: 1,

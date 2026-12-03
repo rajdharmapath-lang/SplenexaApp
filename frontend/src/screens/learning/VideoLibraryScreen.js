@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -67,11 +66,9 @@ function VideoSubjectCard({ subject, width, onPress }) {
         radius={24}
       >
         <View style={styles.subjectImageTile}>
-          <Image
-            source={subject.image}
-            resizeMode="contain"
-            style={styles.subjectImage}
-          />
+          <View style={styles.subjectVideoIconTile}>
+            <Feather name="video" size={56} color={theme.navy} style={styles.subjectVideoIcon} />
+          </View>
         </View>
         <Text numberOfLines={2} style={styles.subjectName}>
           {subject.name}
@@ -84,7 +81,6 @@ function VideoSubjectCard({ subject, width, onPress }) {
 }
 
 export default function VideoLibraryScreen({
-  onBack,
   onNavigate,
   onNotificationPress,
   onOpenSubject,
@@ -144,7 +140,7 @@ export default function VideoLibraryScreen({
         ? `${Math.floor(video.durationSeconds / 60)}:${String(video.durationSeconds % 60).padStart(2, '0')}`
         : '—:—',
       thumbnail: video.thumbnailUrl ? { uri: video.thumbnailUrl } : null,
-      accessType: 'Paid',
+      accessType: video.accessType,
       type: video.featuredVideo ? 'featured' : 'lesson',
       progress: 0,
     }));
@@ -154,15 +150,6 @@ export default function VideoLibraryScreen({
   return (
     <AppBackground variant="videos">
       <StatusBar barStyle="dark-content" />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Back to Home"
-        hitSlop={12}
-        onPress={onBack}
-        style={[styles.backButton, { top: insets.top + 20 }]}
-      >
-        <Feather name="chevron-left" size={34} color={theme.navy} />
-      </Pressable>
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -264,15 +251,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: SIDE,
   },
-  backButton: {
-    position: 'absolute',
-    left: 14,
-    zIndex: 5,
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   heading: {
     color: theme.navy,
     fontSize: 32,
@@ -336,9 +314,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  subjectImage: {
-    width: 104,
-    height: 104,
+  subjectVideoIconTile: {
+    width: 108,
+    height: 108,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.35)',
+  },
+  subjectVideoIcon: {
+    width: 80,
+    height: 80,
+    textAlign: 'center',
+    textAlignVertical: 'center',
   },
   subjectName: {
     marginTop: 6,

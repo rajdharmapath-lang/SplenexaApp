@@ -1,5 +1,12 @@
-import PlaceholderScreen from '../../components/PlaceholderScreen';
+import PaymentOutcomeScreen from './PaymentOutcomeScreen';
 
-export default function PaymentSuccessScreen() {
-  return <PlaceholderScreen title="Payment Successful" variant="paymentSuccess" />;
+export default function PaymentSuccessScreen({ planName, durationMonths, onContinue }) {
+  return (
+    <PaymentOutcomeScreen
+      success
+      planName={planName}
+      durationMonths={durationMonths}
+      onPrimaryAction={onContinue}
+    />
+  );
 }

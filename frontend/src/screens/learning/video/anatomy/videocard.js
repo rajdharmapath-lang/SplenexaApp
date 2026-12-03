@@ -18,25 +18,6 @@ import AppBackground from '../../../../components/AppBackground';
 
 const GAP = 10;
 
-function Avatar({ doctor }) {
-  if (doctor.avatar) {
-    return <Image source={doctor.avatar} style={styles.avatar} />;
-  }
-
-  const initials = doctor.name
-    .replace(/^Dr\.?\s*/i, '')
-    .split(' ')
-    .map((word) => word[0])
-    .slice(0, 2)
-    .join('');
-
-  return (
-    <View style={[styles.avatar, styles.avatarFallback]}>
-      <Text style={styles.avatarText}>{initials}</Text>
-    </View>
-  );
-}
-
 function TypePill({ type }) {
   const isFeatured = type === 'featured';
 
@@ -100,7 +81,6 @@ function VideoCard({ video, thumbnailWidth, hasProductAccess, onPlay }) {
           </Text>
 
           <View style={styles.doctorRow}>
-            <Avatar doctor={doctor} />
             <View style={styles.doctorCopy}>
               <Text style={styles.doctorName} numberOfLines={1}>{doctor.name}</Text>
               <Text style={styles.doctorRole} numberOfLines={1}>{doctor.role}</Text>
@@ -316,24 +296,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 6,
   },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#CFE6F3',
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontFamily: typography.fontFamily.bold,
-    fontSize: 12,
-    color: theme.navy,
-  },
   doctorCopy: {
     flex: 1,
-    marginLeft: 7,
     marginRight: 6,
   },
   doctorName: {

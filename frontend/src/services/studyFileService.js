@@ -61,12 +61,13 @@ export async function fetchStudyFiles(areaType) {
       typeof file.id !== 'string' ||
       typeof file.subject !== 'string' ||
       typeof file.materialTitle !== 'string' ||
-      typeof file.allowDownload !== 'boolean',
+      typeof file.allowDownload !== 'boolean' ||
+      (file.accessType !== undefined && !['Paid', 'Free'].includes(file.accessType)),
     )
   ) {
     throw new Error('File Library API returned invalid file data.');
   }
-  return result.files;
+  return result.files.map((file) => ({ ...file, accessType: file.accessType || 'Paid' }));
 }
 
 export async function fetchVideos() {
@@ -78,12 +79,13 @@ export async function fetchVideos() {
       typeof video.id !== 'string' ||
       typeof video.title !== 'string' ||
       typeof video.subject !== 'string' ||
-      typeof video.thumbnailUrl !== 'string',
+      typeof video.thumbnailUrl !== 'string' ||
+      (video.accessType !== undefined && !['Paid', 'Free'].includes(video.accessType)),
     )
   ) {
     throw new Error('Video Library API returned invalid video data.');
   }
-  return result.videos;
+  return result.videos.map((video) => ({ ...video, accessType: video.accessType || 'Paid' }));
 }
 
 export async function fetchVideoContent(videoId) {

@@ -26,6 +26,8 @@ import PreviewDetailScreen from '../screens/PreviewDetailScreen';
 import StudyFileReaderScreen from '../screens/home/StudyFileReaderScreen';
 import DailyQuestionScreen from '../screens/home/DailyQuestionScreen';
 import CheckoutScreen from '../screens/checkout/CheckoutScreen';
+import PaymentSuccessScreen from '../screens/checkout/PaymentSuccessScreen';
+import PaymentFailedScreen from '../screens/checkout/PaymentFailedScreen';
 import { fetchQuestionBank } from '../services/questionBankService';
 import { fetchUserEntitlements } from '../services/paymentService';
 import {
@@ -121,6 +123,7 @@ export default function MainTabs({
 }) {
   const [activeScreen, setActiveScreen] = useState('home');
   const [checkoutReturnScreen, setCheckoutReturnScreen] = useState('home');
+  const [paymentResult, setPaymentResult] = useState(null);
   const [entitledProductIds, setEntitledProductIds] = useState(() => new Set());
   const [entitlementsLoaded, setEntitlementsLoaded] = useState(false);
   const [entitlementsLoadError, setEntitlementsLoadError] = useState(null);
@@ -694,6 +697,7 @@ export default function MainTabs({
 
   const openCheckout = (returnScreen = activeScreen) => {
     setCheckoutReturnScreen(returnScreen);
+    setPaymentResult(null);
     setActiveScreen('checkout');
   };
 
@@ -897,7 +901,9 @@ export default function MainTabs({
       activeScreen !== 'videoTopic' &&
       activeScreen !== 'videoPlayer' &&
       activeScreen !== 'imageBasedTestResult' &&
-      activeScreen !== 'subjectWiseTestResult'
+      activeScreen !== 'subjectWiseTestResult' &&
+      activeScreen !== 'paymentSuccess' &&
+      activeScreen !== 'paymentFailed'
     ) {
       return undefined;
     }
@@ -907,8 +913,10 @@ export default function MainTabs({
         return false;
       }
       setActiveScreen(
-        activeScreen === 'checkout'
+        activeScreen === 'checkout' || activeScreen === 'paymentSuccess'
           ? checkoutReturnScreen
+          : activeScreen === 'paymentFailed'
+            ? 'checkout'
           : activeScreen === 'testSeriesTests'
           ? 'testSeries'
           : activeScreen === 'imageBank' ||
@@ -1663,7 +1671,7 @@ export default function MainTabs({
         hasProductAccess={isProductUnlocked('image-based-test')}
         onOpenFile={(file) =>
           openResourceSubject(
-            { accessType: 'Paid' },
+            { accessType: file.accessType },
             'image-based-test',
             'Image Bank',
             () => {
@@ -1686,7 +1694,7 @@ export default function MainTabs({
         hasProductAccess={isProductUnlocked('pdf-library')}
         onOpenFile={(file) =>
           openResourceSubject(
-            { accessType: 'Paid' },
+            { accessType: file.accessType },
             'pdf-library',
             'File Library',
             () => {
@@ -1703,7 +1711,6 @@ export default function MainTabs({
   if (activeScreen === 'videos') {
     return withAppAlert(
       <VideoLibraryScreen
-        onBack={() => setActiveScreen(libraryReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         onOpenSubject={(subject) => {
@@ -1859,11 +1866,40 @@ export default function MainTabs({
     );
   }
 
+  if (activeScreen === 'paymentSuccess') {
+    return withAppAlert(
+      <PaymentSuccessScreen
+        planName={paymentResult?.planName}
+        durationMonths={paymentResult?.durationMonths}
+        onContinue={() => setActiveScreen(checkoutReturnScreen)}
+      />,
+    );
+  }
+
+  if (activeScreen === 'paymentFailed') {
+    return withAppAlert(
+      <PaymentFailedScreen
+        message={paymentResult?.message}
+        onRetry={() => setActiveScreen('checkout')}
+        onBack={() => setActiveScreen(checkoutReturnScreen)}
+      />,
+    );
+  }
+
   if (activeScreen === 'checkout') {
     return withAppAlert(
       <CheckoutScreen
         onBack={() => setActiveScreen(checkoutReturnScreen)}
         onPurchaseComplete={handlePurchaseComplete}
+        initialSelection={paymentResult?.selection}
+        onPaymentSuccess={(result) => {
+          setPaymentResult(result);
+          setActiveScreen('paymentSuccess');
+        }}
+        onPaymentFailure={(message, selection) => {
+          setPaymentResult({ message, selection });
+          setActiveScreen('paymentFailed');
+        }}
       />,
     );
   }

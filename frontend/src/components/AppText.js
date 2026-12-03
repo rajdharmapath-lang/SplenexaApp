@@ -1,7 +1,7 @@
 import { Text as NativeText } from 'react-native';
 
 const noTextShadow = {
-  textShadowColor: 'transparent',
+  textShadowColor: 'rgba(0, 0, 0, 0)',
   textShadowOffset: { width: 0, height: 0 },
   textShadowRadius: 0,
 };

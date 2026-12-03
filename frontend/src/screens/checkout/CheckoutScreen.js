@@ -19,10 +19,16 @@ function formatRupees(amount) {
   return `₹${Number(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
-export default function CheckoutScreen({ onBack, onPurchaseComplete }) {
+export default function CheckoutScreen({
+  onBack,
+  onPurchaseComplete,
+  onPaymentSuccess,
+  onPaymentFailure,
+  initialSelection = null,
+}) {
   const insets = useSafeAreaInsets();
   const [plans, setPlans] = useState([]);
-  const [selectedPrice, setSelectedPrice] = useState(null);
+  const [selectedPrice, setSelectedPrice] = useState(initialSelection);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
@@ -36,7 +42,7 @@ export default function CheckoutScreen({ onBack, onPurchaseComplete }) {
         setPlans(loadedPlans);
         const firstPlan = loadedPlans[0];
         const firstPrice = firstPlan?.pricingOptions?.[0];
-        if (firstPlan && firstPrice) {
+        if (!initialSelection && firstPlan && firstPrice) {
           setSelectedPrice({
             feePlanId: firstPlan.id,
             planName: firstPlan.name,
@@ -88,19 +94,31 @@ export default function CheckoutScreen({ onBack, onPurchaseComplete }) {
     try {
       const result = await processFeePlanPayment(selectedPrice);
       if (result.cancelled) {
-        setError('Payment was cancelled. You can try again when you are ready.');
+        const cancellationMessage = result.reason || 'Payment was cancelled. You can try again when you are ready.';
+        if (onPaymentFailure) onPaymentFailure(cancellationMessage, selectedPrice);
+        else setError(cancellationMessage);
       } else if (!result.success) {
-        setError(result.reason || 'Payment was not completed.');
+        const failureMessage = result.reason || 'Payment was not completed.';
+        if (onPaymentFailure) onPaymentFailure(failureMessage, selectedPrice);
+        else setError(failureMessage);
       } else {
         setError('');
         onPurchaseComplete?.(result.entitlement);
-        setPurchaseMessage(
-          `${selectedPrice.planName} (${selectedPrice.durationMonths} months) is active.`,
-        );
+        const purchaseDetails = {
+          planName: selectedPrice.planName,
+          durationMonths: selectedPrice.durationMonths,
+        };
+        if (onPaymentSuccess) onPaymentSuccess(purchaseDetails);
+        else {
+          setPurchaseMessage(
+            `${purchaseDetails.planName} (${purchaseDetails.durationMonths} months) is active.`,
+          );
+        }
       }
     } catch (paymentError) {
       console.error('Fee plan payment failed.', paymentError);
-      setError(paymentError.message);
+      if (onPaymentFailure) onPaymentFailure(paymentError.message, selectedPrice);
+      else setError(paymentError.message);
     } finally {
       setPaying(false);
     }

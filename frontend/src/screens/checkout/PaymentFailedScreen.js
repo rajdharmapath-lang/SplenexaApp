@@ -1,5 +1,12 @@
-import PlaceholderScreen from '../../components/PlaceholderScreen';
+import PaymentOutcomeScreen from './PaymentOutcomeScreen';
 
-export default function PaymentFailedScreen() {
-  return <PlaceholderScreen title="Payment Failed" variant="paymentFailed" />;
+export default function PaymentFailedScreen({ message, onRetry, onBack }) {
+  return (
+    <PaymentOutcomeScreen
+      success={false}
+      message={message}
+      onPrimaryAction={onRetry}
+      onSecondaryAction={onBack}
+    />
+  );
 }
