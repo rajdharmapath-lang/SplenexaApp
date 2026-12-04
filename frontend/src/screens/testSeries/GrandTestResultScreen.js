@@ -7,6 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
 import Text from '../../components/AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
@@ -214,11 +215,24 @@ function AnswerReviewCard({ item }) {
 export function AnswerReviewScreen({ questions, unavailable = false, onBack }) {
   const insets = useSafeAreaInsets();
   const reviewQuestions = Array.isArray(questions) ? questions : [];
+  const [reviewIndex, setReviewIndex] = useState(0);
+  const reviewScrollRef = useRef(null);
+  const currentQuestion = reviewQuestions[reviewIndex];
+
+  useEffect(() => {
+    setReviewIndex(0);
+  }, [questions]);
+
+  const goToQuestion = (index) => {
+    setReviewIndex(index);
+    reviewScrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
 
   return (
     <AppBackground variant="grandResult">
       <StatusBar barStyle="dark-content" />
       <ScrollView
+        ref={reviewScrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.reviewContent,
@@ -246,9 +260,53 @@ export function AnswerReviewScreen({ questions, unavailable = false, onBack }) {
           <Text style={styles.reviewHeaderTitle}>Answer Review</Text>
         </View>
 
-        {reviewQuestions.length ? reviewQuestions.map((item, index) => (
-          <AnswerReviewCard key={`${item.id}-${index}`} item={item} />
-        )) : (
+        {currentQuestion ? (
+          <>
+            <AnswerReviewCard
+              key={`${currentQuestion.id}-${reviewIndex}`}
+              item={currentQuestion}
+            />
+            <View style={styles.reviewNavigation}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Previous question"
+                disabled={reviewIndex === 0}
+                onPress={() => goToQuestion(Math.max(0, reviewIndex - 1))}
+                style={[styles.reviewNavigationButton, reviewIndex === 0 && styles.reviewNavigationButtonDisabled]}
+              >
+                <LinearGradient
+                  colors={['#58CBEA', '#74DFE2']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.reviewNavigationGradient}
+                >
+                  <Feather name="chevron-left" size={16} color="#FFFFFF" />
+                  <Text style={styles.reviewNavigationLabel}>Previous</Text>
+                </LinearGradient>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next question"
+                disabled={reviewIndex >= reviewQuestions.length - 1}
+                onPress={() => goToQuestion(Math.min(reviewQuestions.length - 1, reviewIndex + 1))}
+                style={[
+                  styles.reviewNavigationButton,
+                  reviewIndex >= reviewQuestions.length - 1 && styles.reviewNavigationButtonDisabled,
+                ]}
+              >
+                <LinearGradient
+                  colors={['#079FE6', '#31E8BC']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.reviewNavigationGradient}
+                >
+                  <Text style={styles.reviewNavigationLabel}>Next</Text>
+                  <Feather name="chevron-right" size={16} color="#FFFFFF" />
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </>
+        ) : (
           <Text style={styles.answerReviewEmpty}>
             {unavailable
               ? 'Detailed answer review is unavailable for this saved attempt.'
@@ -504,6 +562,40 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.bold,
     fontSize: 24,
     color: theme.navy,
+  },
+  reviewNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    gap: 6,
+  },
+  reviewNavigationButton: {
+    flex: 1,
+    height: 38,
+    overflow: 'hidden',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.95)',
+    shadowColor: '#149CCB',
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  reviewNavigationButtonDisabled: {
+    opacity: 0.72,
+  },
+  reviewNavigationGradient: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  reviewNavigationLabel: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: 12,
+    color: '#FFFFFF',
   },
   header: {
     height: 52,

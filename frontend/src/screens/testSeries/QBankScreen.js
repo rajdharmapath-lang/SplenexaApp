@@ -38,11 +38,6 @@ function stripHtml(value) {
     .trim();
 }
 
-function getImageUri(html) {
-  const match = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i.exec(String(html || ''));
-  return match?.[1] || null;
-}
-
 function formatDateTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Date unavailable';
@@ -89,17 +84,12 @@ export function toQuestion(question) {
     subjectName: question.subject,
     text,
     questionHtml,
-    image: getImageUri(questionHtml) ? { uri: getImageUri(questionHtml) } : undefined,
-    imageAspectRatio: 1.5,
     options,
     answer,
     difficulty: question.difficulty || null,
     tags: Array.isArray(question.tags) ? question.tags.map(String) : [],
     explanation: stripHtml(explanationHtml),
     explanationHtml,
-    explanationImage: getImageUri(explanationHtml)
-      ? { uri: getImageUri(explanationHtml) }
-      : undefined,
   };
 }
 

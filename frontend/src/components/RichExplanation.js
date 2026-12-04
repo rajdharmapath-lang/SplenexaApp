@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
 import Text from './AppText';
 import typography from '../theme/typography';
 
@@ -14,6 +15,20 @@ function decodeNumericEntity(match, digits, radix) {
 
 function isColor(value) {
   return /^(#[\da-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{3,20})$/i.test(value);
+}
+
+function getNativeFontFamily(value) {
+  const fontFamily = String(value || '').split(',')[0].replace(/["']/g, '').trim().toLowerCase();
+  if (
+    fontFamily === 'serif' ||
+    /georgia|times|baskerville|garamond|merriweather|playfair|lora|spectral|vollkorn|bitter|cardo/i.test(fontFamily)
+  ) {
+    return 'serif';
+  }
+  if (fontFamily === 'monospace' || /mono|courier|inconsolata/i.test(fontFamily)) {
+    return 'monospace';
+  }
+  return 'sans-serif';
 }
 
 function decodeEntities(value) {
@@ -69,9 +84,15 @@ function parseInlineStyle(value) {
   const fontSize = /^(\d+(?:\.\d+)?)(px|pt)?$/i.exec(css['font-size'] || '');
   if (fontSize) {
     const pixels = Number(fontSize[1]) * (fontSize[2]?.toLowerCase() === 'pt' ? 1.33 : 1);
-    if (pixels >= 8 && pixels <= 40) style.fontSize = pixels;
+    if (pixels >= 8 && pixels <= 48) style.fontSize = pixels;
   }
+  if (css['font-family']) style.fontFamily = getNativeFontFamily(css['font-family']);
   return style;
+}
+
+function getAttribute(attributes, name) {
+  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attributes);
+  return decodeEntities(match?.[1] || match?.[2] || match?.[3] || '');
 }
 
 function parseHtml(html) {
@@ -107,7 +128,35 @@ function parseHtml(html) {
     const styleAttribute = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
     const colorAttribute = /\bcolor\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
     const backgroundAttribute = /\bbgcolor\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
-    const nodeStyle = parseInlineStyle(styleAttribute?.[1] || styleAttribute?.[2] || styleAttribute?.[3]);
+    const inlineStyle = styleAttribute?.[1] || styleAttribute?.[2] || styleAttribute?.[3] || '';
+    const nodeStyle = parseInlineStyle(inlineStyle);
+    if (tag === 'img') {
+      const imageCss = {};
+      inlineStyle.split(';').forEach((declaration) => {
+        const separator = declaration.indexOf(':');
+        if (separator < 0) return;
+        const property = declaration.slice(0, separator).trim().toLowerCase();
+        const setting = declaration.slice(separator + 1).trim();
+        if (setting && [
+          'width',
+          'height',
+          'aspect-ratio',
+          'object-fit',
+          'margin-left',
+          'margin-right',
+          'border-radius',
+        ].includes(property)) {
+          imageCss[property] = setting;
+        }
+      });
+      nodeStyle.width = imageCss.width;
+      nodeStyle.height = imageCss.height;
+      nodeStyle.aspectRatio = imageCss['aspect-ratio'];
+      nodeStyle.objectFit = imageCss['object-fit'];
+      nodeStyle.marginLeft = imageCss['margin-left'];
+      nodeStyle.marginRight = imageCss['margin-right'];
+      nodeStyle.borderRadius = imageCss['border-radius'];
+    }
     const colorValue = colorAttribute?.[1] || colorAttribute?.[2] || colorAttribute?.[3];
     const backgroundValue = backgroundAttribute?.[1] || backgroundAttribute?.[2] || backgroundAttribute?.[3];
     if (colorValue && !nodeStyle.color && isColor(colorValue)) {
@@ -116,7 +165,29 @@ function parseHtml(html) {
     if (backgroundValue && !nodeStyle.backgroundColor && isColor(backgroundValue)) {
       nodeStyle.backgroundColor = backgroundValue;
     }
-    const node = { tag, style: nodeStyle, children: [] };
+    if (tag === 'font') {
+      const face = getAttribute(attributes, 'face');
+      const legacySize = Number(getAttribute(attributes, 'size'));
+      const legacyFontSizes = [10, 12, 14, 16, 18, 24, 32];
+      if (face && !nodeStyle.fontFamily) nodeStyle.fontFamily = getNativeFontFamily(face);
+      if (!nodeStyle.fontSize && Number.isInteger(legacySize) && legacySize >= 1 && legacySize <= legacyFontSizes.length) {
+        nodeStyle.fontSize = legacyFontSizes[legacySize - 1];
+      }
+    }
+    const node = {
+      tag,
+      style: nodeStyle,
+      attributes: tag === 'img'
+        ? {
+          src: getAttribute(attributes, 'src'),
+          alt: getAttribute(attributes, 'alt'),
+          width: getAttribute(attributes, 'width'),
+          height: getAttribute(attributes, 'height'),
+          displayWidth: getAttribute(attributes, 'data-display-width'),
+        }
+        : null,
+      children: [],
+    };
     stack[stack.length - 1].children.push(node);
 
     if (tag === 'b' || tag === 'strong') {
@@ -172,13 +243,81 @@ function renderInline(node, key) {
   );
 }
 
+function parseImageDimension(value, availableWidth) {
+  const match = /^(\d+(?:\.\d+)?)(px|%)?$/i.exec(String(value || '').trim());
+  if (!match) return null;
+  const number = Number(match[1]);
+  return match[2] === '%' ? (availableWidth * number) / 100 : number;
+}
+
+function parseAspectRatio(value) {
+  const match = /^(\d+(?:\.\d+)?)\s*(?:\/|:)\s*(\d+(?:\.\d+)?)$/.exec(String(value || '').trim());
+  if (!match) return null;
+  const ratio = Number(match[1]) / Number(match[2]);
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+}
+
+function RichImage({ node, availableWidth, imageKey }) {
+  const [naturalAspectRatio, setNaturalAspectRatio] = useState(null);
+  const { src, alt, width: attributeWidth, height: attributeHeight } = node.attributes || {};
+  if (!src || availableWidth <= 0) return null;
+
+  const savedDisplayWidth = parseImageDimension(node.attributes?.displayWidth, availableWidth);
+  const requestedWidth = savedDisplayWidth
+    ?? (String(node.style.width || '').trim().endsWith('%')
+      ? availableWidth
+      : parseImageDimension(node.style.width, availableWidth))
+    ?? parseImageDimension(attributeWidth, availableWidth)
+    ?? availableWidth;
+  const width = Math.max(1, Math.min(availableWidth, requestedWidth));
+  const explicitHeight = parseImageDimension(node.style.height, availableWidth)
+    ?? parseImageDimension(attributeHeight, availableWidth);
+  const ratio = parseAspectRatio(node.style.aspectRatio)
+    ?? (explicitHeight ? width / explicitHeight : naturalAspectRatio)
+    ?? 1.5;
+  const marginLeft = node.style.marginLeft;
+  const marginRight = node.style.marginRight;
+  const hasExplicitAlignment = marginLeft !== undefined || marginRight !== undefined;
+  const alignSelf = marginLeft === 'auto' && marginRight === 'auto'
+    ? 'center'
+    : marginLeft === 'auto'
+      ? 'flex-end'
+      : hasExplicitAlignment
+        ? 'flex-start'
+        : 'center';
+  const borderRadius = parseImageDimension(node.style.borderRadius, availableWidth);
+
+  return (
+    <Image
+      key={imageKey}
+      source={{ uri: src }}
+      accessibilityLabel={alt || 'Question image'}
+      resizeMode={node.style.objectFit === 'cover' ? 'cover' : 'contain'}
+      onLoad={({ nativeEvent }) => {
+        const source = nativeEvent?.source;
+        if (source?.width > 0 && source?.height > 0) {
+          setNaturalAspectRatio(source.width / source.height);
+        }
+      }}
+      style={{
+        width,
+        height: explicitHeight || width / ratio,
+        alignSelf,
+        marginTop: 8,
+        marginBottom: 8,
+        borderRadius: borderRadius || 0,
+      }}
+    />
+  );
+}
+
 function isParagraphNode(node) {
   return node.type !== 'text' && (node.tag === 'div' || node.tag === 'p');
 }
 
 function isInlineFlowNode(node) {
   if (node.type === 'text') return true;
-  if (node.tag === 'table' || node.tag === 'ul' || node.tag === 'ol' || node.tag === 'li') {
+  if (node.tag === 'img' || node.tag === 'table' || node.tag === 'ul' || node.tag === 'ol' || node.tag === 'li') {
     return false;
   }
   return node.children.every(isInlineFlowNode);
@@ -249,7 +388,7 @@ function ExplanationTable({ table }) {
   );
 }
 
-function renderInlineFlow(nodes, textStyle) {
+function renderInlineFlow(nodes, textStyle, availableWidth) {
   const rendered = [];
   let flowNodes = [];
 
@@ -271,13 +410,13 @@ function renderInlineFlow(nodes, textStyle) {
       return;
     }
     flushFlow();
-    rendered.push(renderBlock(node, `block-${index}`, textStyle));
+    rendered.push(renderBlock(node, `block-${index}`, textStyle, availableWidth));
   });
   flushFlow();
   return rendered;
 }
 
-function renderBlock(node, key, textStyle) {
+function renderBlock(node, key, textStyle, availableWidth) {
   if (node.type === 'text') {
     return node.value.trim() ? (
       <Text key={key} style={[styles.paragraph, textStyle]}>{node.value}</Text>
@@ -286,7 +425,10 @@ function renderBlock(node, key, textStyle) {
   if (node.tag === 'table') {
     return <ExplanationTable key={key} table={getTableData(node)} />;
   }
-  if (node.tag === 'img' || node.tag === 'hr') return null;
+  if (node.tag === 'img') {
+    return <RichImage key={key} node={node} availableWidth={availableWidth} imageKey={key} />;
+  }
+  if (node.tag === 'hr') return null;
 
   if (node.tag === 'ul' || node.tag === 'ol') {
     const items = node.children.filter((child) => child.tag === 'li');
@@ -305,12 +447,12 @@ function renderBlock(node, key, textStyle) {
   }
 
   const containsBlock = node.children.some(
-    (child) => child.type !== 'text' && (BLOCK_TAGS.has(child.tag) || child.tag === 'table'),
+    (child) => child.type !== 'text' && (BLOCK_TAGS.has(child.tag) || child.tag === 'table' || child.tag === 'img'),
   );
   if (containsBlock) {
     return (
       <View key={key} style={styles.block}>
-        {node.children.map((child, index) => renderBlock(child, `${key}-${index}`, textStyle))}
+        {node.children.map((child, index) => renderBlock(child, `${key}-${index}`, textStyle, availableWidth))}
       </View>
     );
   }
@@ -323,14 +465,21 @@ function renderBlock(node, key, textStyle) {
 
 export default function RichExplanation({ html, fallback, textStyle, inlineBlocks = false }) {
   const nodes = parseHtml(html);
+  const [contentWidth, setContentWidth] = useState(0);
   if (!nodes.length) {
     return fallback ? <Text style={[styles.paragraph, textStyle]}>{fallback}</Text> : null;
   }
   return (
-    <View style={styles.content}>
+    <View
+      style={styles.content}
+      onLayout={({ nativeEvent }) => {
+        const nextWidth = nativeEvent.layout.width;
+        setContentWidth((currentWidth) => (currentWidth === nextWidth ? currentWidth : nextWidth));
+      }}
+    >
       {inlineBlocks
-        ? renderInlineFlow(nodes, textStyle)
-        : nodes.map((node, index) => renderBlock(node, `explanation-${index}`, textStyle))}
+        ? renderInlineFlow(nodes, textStyle, contentWidth)
+        : nodes.map((node, index) => renderBlock(node, `explanation-${index}`, textStyle, contentWidth))}
     </View>
   );
 }
