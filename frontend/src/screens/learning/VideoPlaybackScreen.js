@@ -66,16 +66,15 @@ export default function VideoPlaybackScreen({
         body{overflow:hidden;font-family:Arial,sans-serif}
         .player{position:relative;width:100%;height:100%;overflow:hidden;background:#050f26}
         video{display:block;width:100%;height:100%;object-fit:contain;background:#050f26}
-        .seek-controls{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:72px;pointer-events:none}
-        .seek-controls button{width:60px;height:42px;border:1px solid rgba(255,255,255,.55);border-radius:24px;background:rgba(5,15,38,.72);color:#fff;font:600 14px Arial,sans-serif;pointer-events:auto;touch-action:manipulation}
         .player-controls{position:absolute;right:0;bottom:0;left:0;z-index:3;display:flex;flex-direction:column;gap:5px;padding:22px 12px 9px;background:linear-gradient(transparent,rgba(0,0,0,.82));color:#fff}
         .timeline{width:100%;height:16px;margin:0;accent-color:#fff;touch-action:pan-x}
-        .control-row{display:flex;align-items:center;gap:10px;min-height:28px}
-        .control-row button{min-width:30px;height:30px;padding:0;border:0;background:transparent;color:#fff;font:14px Arial,sans-serif;touch-action:manipulation}
+        .control-row{display:flex;align-items:center;gap:4px;min-height:28px}
+        .control-row button{min-width:24px;height:30px;padding:0;border:0;background:transparent;color:#fff;font:14px Arial,sans-serif;touch-action:manipulation}
         .play-toggle{font-size:18px!important}
-        .time-display{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-        .control-spacer{flex:1}
-        .speed-toggle{min-width:38px!important;font-weight:600!important}
+        .time-display{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+        .seek-button{min-width:30px!important;border-radius:14px!important;background:rgba(255,255,255,.14)!important;font-size:16px!important;font-weight:600!important}
+        .control-spacer{flex:1;min-width:0}
+        .speed-toggle{min-width:32px!important;font-weight:600!important}
         .fullscreen-toggle{font-size:18px!important}
         .player.is-fullscreen{position:fixed;inset:0;z-index:9999}
       </style>
@@ -83,15 +82,13 @@ export default function VideoPlaybackScreen({
         <video id="video-player" autoplay playsinline preload="metadata" oncontextmenu="return false">
           <source src="${url}" type="${mimeType}">Video playback is not supported on this device.
         </video>
-        <div class="seek-controls">
-          <button type="button" data-seek="-10" aria-label="Back 10 seconds">−10s</button>
-          <button type="button" data-seek="10" aria-label="Forward 10 seconds">+10s</button>
-        </div>
         <div class="player-controls">
           <input class="timeline" id="timeline" type="range" min="0" max="1000" value="0" aria-label="Seek video">
           <div class="control-row">
             <button class="play-toggle" id="play-toggle" type="button" aria-label="Pause video">Ⅱ</button>
             <span class="time-display" id="time-display">0:00 / 0:00</span>
+            <button class="seek-button" type="button" data-seek="-10" aria-label="Back 10 seconds">&lt;</button>
+            <button class="seek-button" type="button" data-seek="10" aria-label="Forward 10 seconds">&gt;</button>
             <span class="control-spacer"></span>
             <button id="volume-toggle" type="button" aria-label="Mute video">🔊</button>
             <button class="speed-toggle" id="speed-toggle" type="button" aria-label="Playback speed">1×</button>
