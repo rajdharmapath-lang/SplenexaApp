@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { AppState, BackHandler } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import ThemedAlert from '../components/ThemedAlert';
 import HomeScreen from '../screens/home/HomeScreen';
@@ -30,6 +30,7 @@ import PaymentSuccessScreen from '../screens/checkout/PaymentSuccessScreen';
 import PaymentFailedScreen from '../screens/checkout/PaymentFailedScreen';
 import { fetchQuestionBank } from '../services/questionBankService';
 import { fetchUserEntitlements } from '../services/paymentService';
+import { fetchVideos } from '../services/studyFileService';
 import {
   consumeAssessmentReset,
   fetchAssessmentLeaderboard,
@@ -45,6 +46,7 @@ const STREAK_RESET_DATE = '2026-11-07';
 const STREAK_RESET_MARKER_KEY = 'splenexa.learning-streak-reset.2026-11-07';
 const DAILY_QUESTION_STORAGE_KEY_PREFIX = 'splenexa.daily-question.';
 const DAILY_QUESTION_SELECTION_KEY_PREFIX = 'splenexa.daily-question-selection.';
+const LAST_WATCHED_VIDEO_STORAGE_KEY = 'splenexa.last-watched-video.v1';
 
 const TEST_CATEGORIES = {
   grandTest: 'Grand Test',
@@ -127,6 +129,9 @@ export default function MainTabs({
   const [entitledProductIds, setEntitledProductIds] = useState(() => new Set());
   const [entitlementsLoaded, setEntitlementsLoaded] = useState(false);
   const [entitlementsLoadError, setEntitlementsLoadError] = useState(null);
+  const [nextEntitlementExpiry, setNextEntitlementExpiry] = useState(null);
+  const [activePlanExpiry, setActivePlanExpiry] = useState(null);
+  const [entitlementRevision, setEntitlementRevision] = useState(0);
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewReturnScreen, setPreviewReturnScreen] = useState('home');
   const [selectedStudyFile, setSelectedStudyFile] = useState(null);
@@ -134,8 +139,10 @@ export default function MainTabs({
   const [libraryReturnScreen, setLibraryReturnScreen] = useState('home');
   const [notificationReturnScreen, setNotificationReturnScreen] = useState('home');
   const [videoTopicReturnScreen, setVideoTopicReturnScreen] = useState('videos');
+  const [videoPlayerReturnScreen, setVideoPlayerReturnScreen] = useState('videoTopic');
   const [videoSubjectVideos, setVideoSubjectVideos] = useState([]);
   const [selectedVideo, setSelectedVideo] = useState(null);
+  const [lastWatchedVideo, setLastWatchedVideo] = useState(null);
   const [questionTitle, setQuestionTitle] = useState('');
   const [questionReturnScreen, setQuestionReturnScreen] = useState('testSeries');
   const [questionBackScreen, setQuestionBackScreen] = useState('testSeriesTests');
@@ -175,25 +182,108 @@ export default function MainTabs({
   const streakLoadPromiseRef = useRef(null);
   const streakLoadFailedRef = useRef(false);
   const attemptLocksMigratedRef = useRef(false);
+  const entitledProductIdsRef = useRef(new Set());
+  const requestUpgradeRef = useRef(null);
 
-  const refreshProductAccess = useCallback(async () => {
-    setEntitlementsLoaded(false);
+  useEffect(() => {
+    let active = true;
+    const restoreLastWatchedVideo = async () => {
+      try {
+        const videoId = await SecureStore.getItemAsync(LAST_WATCHED_VIDEO_STORAGE_KEY);
+        if (!active || !videoId) return;
+        const videos = await fetchVideos();
+        const video = videos.find((item) => String(item.id) === videoId);
+        if (!video) {
+          await SecureStore.deleteItemAsync(LAST_WATCHED_VIDEO_STORAGE_KEY);
+          return;
+        }
+        if (active) setLastWatchedVideo(video);
+      } catch (error) {
+        console.error('Unable to load the last watched video.', error);
+      }
+    };
+    restoreLastWatchedVideo();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const refreshProductAccess = useCallback(async (promptOnRevocation = true) => {
+    let activeProductIds = null;
     try {
       const entitlements = await fetchUserEntitlements();
       const productIds = entitlements.flatMap((entitlement) => entitlement.productIds);
-      setEntitledProductIds(new Set(productIds));
+      activeProductIds = new Set(productIds);
+      const previousProductIds = entitledProductIdsRef.current;
+      const accessChanged =
+        activeProductIds.size !== previousProductIds.size ||
+        [...activeProductIds].some((productId) => !previousProductIds.has(productId));
+      const revokedProductId = [...previousProductIds].find((productId) => !activeProductIds.has(productId));
+      entitledProductIdsRef.current = activeProductIds;
+      if (accessChanged) {
+        setEntitledProductIds(activeProductIds);
+        setEntitlementRevision((revision) => revision + 1);
+      }
+      if (promptOnRevocation && revokedProductId && AppState.currentState === 'active') {
+        const productNames = {
+          'pdf-library': 'PDF Library',
+          'image-based-test': 'Image Based Tests',
+          'video-library': 'Video Library',
+        };
+        requestUpgradeRef.current?.(productNames[revokedProductId] || 'this course');
+      }
+      const activeExpiries = entitlements
+        .map((entitlement) => Date.parse(entitlement.validUntil))
+        .filter((expiry) => Number.isFinite(expiry) && expiry > Date.now());
+      setNextEntitlementExpiry(activeExpiries.length ? Math.min(...activeExpiries) : null);
+      const activePlanExpiries = entitlements
+        .filter((entitlement) => typeof entitlement.planId === 'string' && entitlement.planId)
+        .map((entitlement) => Date.parse(entitlement.validUntil))
+        .filter((expiry) => Number.isFinite(expiry) && expiry > Date.now());
+      setActivePlanExpiry(activePlanExpiries.length ? Math.max(...activePlanExpiries) : null);
       setEntitlementsLoadError(null);
     } catch (error) {
       console.error('Unable to load product access.', error);
+      const accessChanged = entitledProductIdsRef.current.size > 0;
+      entitledProductIdsRef.current = new Set();
+      setEntitledProductIds(new Set());
+      if (accessChanged) setEntitlementRevision((revision) => revision + 1);
+      setNextEntitlementExpiry(null);
+      setActivePlanExpiry(null);
       setEntitlementsLoadError(error);
     } finally {
       setEntitlementsLoaded(true);
     }
+    return activeProductIds;
   }, []);
 
   useEffect(() => {
     refreshProductAccess();
   }, [refreshProductAccess]);
+
+  useEffect(() => {
+    if (!Number.isFinite(nextEntitlementExpiry)) return undefined;
+    const remaining = Math.max(0, nextEntitlementExpiry - Date.now() + 1000);
+    const refreshDelay = Math.min(remaining, 2147483647);
+    const timer = setTimeout(refreshProductAccess, refreshDelay);
+    return () => clearTimeout(timer);
+  }, [nextEntitlementExpiry, refreshProductAccess]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshProductAccess();
+    });
+    return () => subscription.remove();
+  }, [refreshProductAccess]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && activeScreen !== 'home') {
+        refreshProductAccess();
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [activeScreen, refreshProductAccess]);
 
   useEffect(() => {
     let isMounted = true;
@@ -722,13 +812,11 @@ export default function MainTabs({
       ],
     );
   };
+  requestUpgradeRef.current = requestUpgrade;
 
-  const openProductIfEntitled = (productId, productName, onAllowed) => {
-    if (!entitlementsLoaded) {
-      showAppAlert('Checking product access', 'Please wait while we verify your active plan.');
-      return;
-    }
-    if (entitlementsLoadError) {
+  const openProductIfEntitled = async (productId, productName, onAllowed) => {
+    const activeProductIds = await refreshProductAccess(false);
+    if (!activeProductIds) {
       showAppAlert(
         'Unable to verify access',
         'Your active plan could not be checked. Retry now or view available plans.',
@@ -753,7 +841,7 @@ export default function MainTabs({
       );
       return;
     }
-    if (!entitledProductIds.has(productId)) {
+    if (!activeProductIds.has(productId)) {
       requestUpgrade(productName);
       return;
     }
@@ -768,9 +856,26 @@ export default function MainTabs({
       refreshProductAccess();
       return;
     }
-    setEntitledProductIds((current) => new Set([...current, ...purchasedProductIds]));
+    const updatedProductIds = new Set([
+      ...entitledProductIdsRef.current,
+      ...purchasedProductIds,
+    ]);
+    entitledProductIdsRef.current = updatedProductIds;
+    setEntitledProductIds(updatedProductIds);
+    const purchasedExpiry = Date.parse(entitlement.validUntil || '');
+    if (Number.isFinite(purchasedExpiry) && purchasedExpiry > Date.now()) {
+      setNextEntitlementExpiry((current) =>
+        Number.isFinite(current) ? Math.min(current, purchasedExpiry) : purchasedExpiry,
+      );
+      if (typeof entitlement.planId === 'string' && entitlement.planId) {
+        setActivePlanExpiry((current) =>
+          Number.isFinite(current) ? Math.max(current, purchasedExpiry) : purchasedExpiry,
+        );
+      }
+    }
     setEntitlementsLoadError(null);
     setEntitlementsLoaded(true);
+    setEntitlementRevision((revision) => revision + 1);
   };
 
   const recordLearningActivity = () => {
@@ -941,7 +1046,7 @@ export default function MainTabs({
                 : activeScreen === 'videoTopic'
                   ? videoTopicReturnScreen
                   : activeScreen === 'videoPlayer'
-                    ? 'videoTopic'
+                    ? videoPlayerReturnScreen
                   : activeScreen === 'preview'
                     ? previewReturnScreen
                     : activeScreen === 'studyFile'
@@ -968,6 +1073,7 @@ export default function MainTabs({
     studyFileReturnScreen,
     questionReturnScreen,
     videoTopicReturnScreen,
+    videoPlayerReturnScreen,
   ]);
 
   const openPreview = (item, fallbackTitle, returnScreen = activeScreen) => {
@@ -995,6 +1101,27 @@ export default function MainTabs({
       return;
     }
     openProductIfEntitled(productId, productName, open);
+  };
+
+  const openVideo = (video, returnScreen) => {
+    openResourceSubject(video, 'video-library', 'Videos', () => {
+      setLastWatchedVideo(video);
+      setSelectedVideo(video);
+      setVideoPlayerReturnScreen(returnScreen);
+      setActiveScreen('videoPlayer');
+      SecureStore.setItemAsync(LAST_WATCHED_VIDEO_STORAGE_KEY, String(video.id))
+        .catch((error) => console.error('Unable to save the last watched video.', error));
+    });
+  };
+
+  const signOut = async () => {
+    try {
+      await SecureStore.deleteItemAsync(LAST_WATCHED_VIDEO_STORAGE_KEY);
+    } catch (error) {
+      console.error('Unable to clear the last watched video during sign out.', error);
+    }
+    setLastWatchedVideo(null);
+    onSignOut?.();
   };
 
   const openQuestion = async (title, returnScreen, options = {}) => {
@@ -1068,6 +1195,9 @@ export default function MainTabs({
   const openQuestionBankTest = async (test) => {
     try {
       const catalog = await fetchQuestionBank();
+      if (!catalog.tests.some((item) => String(item.id) === String(test.id))) {
+        throw new Error('You no longer have access to this assessment.');
+      }
       const product = catalog.products.find((item) => String(item.id) === String(test.productId));
       if (!product) {
         throw new Error('The product for this test is no longer available.');
@@ -1646,6 +1776,7 @@ export default function MainTabs({
   if (activeScreen === 'qBank') {
     return withAppAlert(
       <QBankScreen
+        key={entitlementRevision}
         initialProductId={selectedQBankProductId}
         userName={userName}
         onBack={() => {
@@ -1732,12 +1863,7 @@ export default function MainTabs({
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         hasProductAccess={isProductUnlocked('video-library')}
-        onPlay={(video) =>
-          openResourceSubject(video, 'video-library', 'Videos', () =>
-            {
-              setSelectedVideo(video);
-              setActiveScreen('videoPlayer');
-            })}
+        onPlay={(video) => openVideo(video, 'videoTopic')}
       />,
     );
   }
@@ -1746,7 +1872,7 @@ export default function MainTabs({
     return withAppAlert(
       <VideoPlaybackScreen
         video={selectedVideo}
-        onBack={() => setActiveScreen('videoTopic')}
+        onBack={() => setActiveScreen(videoPlayerReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
       />,
@@ -1771,6 +1897,9 @@ export default function MainTabs({
         phoneNumber={phoneNumber}
         stateName={userState}
         batchYear={batchYear}
+        activePlanExpiry={activePlanExpiry}
+        entitlementsLoaded={entitlementsLoaded}
+        entitlementsLoadError={entitlementsLoadError}
         onNavigate={onNavigate}
         onNotificationPress={() => openNotifications('profile')}
         onOpenAttempts={() => setActiveScreen('attempts')}
@@ -1778,7 +1907,7 @@ export default function MainTabs({
         onOpenAnnotatedFiles={() => openPreview('Annotated Files', 'Annotated Files', 'profile')}
         onOpenBookmarks={() => setActiveScreen('bookmarks')}
         onSaveEmail={onSaveEmail}
-        onSignOut={onSignOut}
+        onSignOut={signOut}
       />
     );
   }
@@ -1845,6 +1974,7 @@ export default function MainTabs({
   if (activeScreen === 'testSeries') {
     return withAppAlert(
       <TestSeriesScreen
+        key={entitlementRevision}
         activeTab="testSeries"
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
@@ -1856,6 +1986,7 @@ export default function MainTabs({
   if (activeScreen === 'testSeriesTests') {
     return withAppAlert(
       <TestSeriesScreen
+        key={entitlementRevision}
         activeTab="testSeries"
         view="tests"
         onBack={() => setActiveScreen('testSeries')}
@@ -1921,13 +2052,12 @@ export default function MainTabs({
       }
       todayQuestionSubject={dailyQuestion?.subjectName || ''}
       todayQuestionAvailable={Boolean(dailyQuestion)}
+      previousVideo={lastWatchedVideo}
       activeTab="home"
       onNavigate={onNavigate}
       onNotificationPress={onNotificationPress}
       onAnswerQuestion={openDailyQuestion}
-      onOpenPreviousVideo={(video) =>
-        openResourceSubject(video, 'video-library', 'Videos', () =>
-          openPreview(video, 'Previous Video', 'home'))}
+      onOpenPreviousVideo={(video) => openVideo(video, 'home')}
       onOpenPdf={() => openLibrary('pdfLibrary', 'home')}
       onOpenImageBank={() => openLibrary('imageBank', 'home')}
       onOpenPlans={() => openCheckout('home')}

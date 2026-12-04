@@ -87,7 +87,11 @@ export async function fetchUserEntitlements() {
     !Array.isArray(response.entitlements) ||
     response.entitlements.some((entitlement) =>
       !Array.isArray(entitlement.productIds) ||
-      entitlement.productIds.some((productId) => typeof productId !== 'string'),
+      entitlement.productIds.some((productId) => typeof productId !== 'string') ||
+      (entitlement.planId !== null &&
+        (typeof entitlement.planId !== 'string' || !entitlement.planId)) ||
+      typeof entitlement.validUntil !== 'string' ||
+      !Number.isFinite(Date.parse(entitlement.validUntil)),
     )
   ) {
     throw new Error('The backend returned invalid product access data.');

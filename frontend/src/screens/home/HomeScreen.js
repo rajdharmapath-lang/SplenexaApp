@@ -241,10 +241,7 @@ export default function HomeScreen({
   todayQuestion = 'Today’s question will appear here when available from the Question Bank.',
   todayQuestionSubject = '',
   todayQuestionAvailable = false,
-  previousVideoTitle = 'Previous Video',
-  previousVideoAccessType = 'Paid',
-  videoProgress = 0.55,
-  thumbnail = require('../../assets/images/home-video-thumbnail.png'),
+  previousVideo = null,
   activeTab = 'home',
   onAnswerQuestion,
   onOpenPreviousVideo,
@@ -255,8 +252,10 @@ export default function HomeScreen({
   onNotificationPress,
 }) {
   const insets = useSafeAreaInsets();
-  const clampedProgress = Math.max(0, Math.min(videoProgress, 1));
   const displayName = userName.trim() || 'Aswin';
+  const previousVideoThumbnail = previousVideo?.thumbnailUrl
+    ? { uri: previousVideo.thumbnailUrl }
+    : previousVideo?.thumbnail || null;
 
   return (
     <AppBackground variant="home">
@@ -369,49 +368,49 @@ export default function HomeScreen({
                   end={{ x: 1, y: 0.5 }}
                   style={styles.questionArrow}
                 >
-                  <Feather name="arrow-right" size={22} color="#FFFFFF" />
+                  <Feather name="arrow-right" size={20} color="#FFFFFF" />
                 </LinearGradient>
               ) : null}
             </View>
           </GlassCard>
         </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open ${previousVideoTitle}`}
-          onPress={() => onOpenPreviousVideo?.({
-            title: previousVideoTitle,
-            accessType: previousVideoAccessType,
-          })}
-          style={({ pressed }) => [styles.videoPressable, pressed && styles.cardPressed]}
-        >
-          <GlassCard {...glassCardEffects} contentStyle={styles.videoCardContent}>
-            <View style={styles.thumbnailWrap}>
-              <Image
-                source={thumbnail}
-                resizeMode="cover"
-                style={styles.videoThumbnail}
-                accessibilityLabel="Anatomy lesson video thumbnail"
-              />
-              <View style={styles.playButton}>
-                <Ionicons name="play" size={20} color={theme.navy} />
+        {previousVideo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Play last watched video: ${previousVideo.title}`}
+            onPress={() => onOpenPreviousVideo?.(previousVideo)}
+            style={({ pressed }) => [styles.videoPressable, pressed && styles.cardPressed]}
+          >
+            <GlassCard {...glassCardEffects} contentStyle={styles.videoCardContent}>
+              <View style={styles.thumbnailWrap}>
+                {previousVideoThumbnail ? (
+                  <Image
+                    source={previousVideoThumbnail}
+                    resizeMode="cover"
+                    style={styles.videoThumbnail}
+                    accessibilityLabel={`${previousVideo.title} thumbnail`}
+                  />
+                ) : (
+                  <View style={[styles.videoThumbnail, styles.videoThumbnailFallback]}>
+                    <Feather name="video" size={30} color={theme.navy} />
+                  </View>
+                )}
+                <View style={styles.playButton}>
+                  <Ionicons name="play" size={20} color={theme.navy} />
+                </View>
               </View>
-            </View>
-            <View style={styles.videoInfo}>
-              <Text numberOfLines={2} style={styles.videoTitle}>
-                {previousVideoTitle}
-              </Text>
-              <View style={styles.progressTrack}>
-                <LinearGradient
-                  colors={theme.accent}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={[styles.progressFill, { width: `${clampedProgress * 100}%` }]}
-                />
+              <View style={styles.videoInfo}>
+                <Text numberOfLines={2} style={styles.videoTitle}>
+                  {previousVideo.title}
+                </Text>
+                <Text numberOfLines={1} style={styles.videoSubject}>
+                  {previousVideo.subject || 'Recently watched'}
+                </Text>
               </View>
-            </View>
-          </GlassCard>
-        </Pressable>
+            </GlassCard>
+          </Pressable>
+        ) : null}
 
         <View style={styles.resourceRow}>
           <Pressable
@@ -567,11 +566,11 @@ const styles = StyleSheet.create({
     left: 4,
   },
   questionIcon: {
-    width: 34,
-    height: 34,
+    width: 30,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 17,
+    borderRadius: 15,
     backgroundColor: theme.blue,
   },
   sectionTitle: {
@@ -646,21 +645,21 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   questionCardContent: {
-    padding: 18,
+    padding: 14,
   },
   questionText: {
     color: theme.navy,
-    fontSize: 18,
-    lineHeight: 27,
+    fontSize: 16,
+    lineHeight: 23,
     fontFamily: typography.fontFamily.regular,
-    marginTop: 14,
+    marginTop: 9,
     paddingRight: 0,
   },
   questionFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 16,
+    marginTop: 11,
   },
   questionSubject: {
     flex: 1,
@@ -670,11 +669,11 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.semiBold,
   },
   questionArrow: {
-    width: 46,
-    height: 46,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 23,
+    borderRadius: 19,
   },
   videoPressable: {
     marginTop: 14,
@@ -690,6 +689,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 12,
     backgroundColor: '#CFE6F3',
+  },
+  videoThumbnailFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   thumbnailWrap: {
     position: 'relative',
@@ -714,16 +717,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontFamily: typography.fontFamily.bold,
   },
-  progressTrack: {
-    height: 8,
-    overflow: 'hidden',
-    borderRadius: 4,
-    backgroundColor: 'rgba(120,190,220,0.35)',
-    marginTop: 16,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
+  videoSubject: {
+    marginTop: 5,
+    color: theme.muted,
+    fontSize: 13,
+    fontFamily: typography.fontFamily.medium,
   },
   resourceRow: {
     flexDirection: 'row',

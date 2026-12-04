@@ -115,7 +115,7 @@ export default function TestSeriesScreen({
               hitSlop={10}
               style={styles.backButton}
             >
-              <Feather name="chevron-left" size={30} color={NAVY} />
+              <Feather name="arrow-left" size={28} color={NAVY} />
             </Pressable>
           ) : null}
           <Text style={styles.title}>{isMcqHome ? 'MCQ' : 'Test Series'}</Text>
@@ -160,7 +160,7 @@ export default function TestSeriesScreen({
                     contentStyle={styles.row}
                   >
                     <View style={styles.iconTile}>
-                      <MaterialCommunityIcons name="folder-outline" size={34} color={NAVY} />
+                      <MaterialCommunityIcons name="folder-outline" size={27} color={NAVY} />
                     </View>
                     <View style={styles.textWrap}>
                       <Text style={styles.cardTitle} numberOfLines={1}>{product.name}</Text>
@@ -178,7 +178,7 @@ export default function TestSeriesScreen({
                     >
                       <Feather
                         name={isPaid ? (product.hasAccess ? 'unlock' : 'lock') : 'arrow-right'}
-                        size={22}
+                        size={19}
                         color="#FFFFFF"
                       />
                     </LinearGradient>
@@ -225,7 +225,7 @@ export default function TestSeriesScreen({
                       contentStyle={styles.row}
                     >
                       <View style={styles.iconTile}>
-                        <MaterialCommunityIcons name="clipboard-check-outline" size={34} color={NAVY} />
+                        <MaterialCommunityIcons name="clipboard-check-outline" size={27} color={NAVY} />
                       </View>
                       <View style={styles.textWrap}>
                         <Text style={styles.cardTitle} numberOfLines={1}>{test.title}</Text>
@@ -237,7 +237,7 @@ export default function TestSeriesScreen({
                         end={{ x: 1, y: 1 }}
                         style={styles.arrow}
                       >
-                        <Feather name="arrow-right" size={22} color="#FFFFFF" />
+                        <Feather name="arrow-right" size={19} color="#FFFFFF" />
                       </LinearGradient>
                     </GlassCard>
                   )}
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
   backButton: {
     width: 40,
     height: 44,
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'center',
   },
   backButtonSpacer: {
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     height: 44,
   },
   cardGap: {
-    marginBottom: 14,
+    marginBottom: 10,
   },
   customTestsSection: {
     marginTop: 16,
@@ -344,41 +344,42 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   row: {
-    minHeight: 120,
+    minHeight: 100,
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 22,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
   },
   iconTile: {
-    width: 62,
-    height: 62,
-    borderRadius: 16,
+    width: 50,
+    height: 50,
+    borderRadius: 14,
     backgroundColor: 'rgba(160,215,245,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   textWrap: {
     flex: 1,
-    marginLeft: 14,
-    marginRight: 10,
+    marginLeft: 10,
+    marginRight: 6,
   },
   cardTitle: {
     color: NAVY,
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 18,
+    lineHeight: 22,
     fontFamily: typography.fontFamily.bold,
   },
   cardSub: {
     color: BLUE_TEXT,
-    fontSize: 15,
-    lineHeight: 21,
-    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
     fontFamily: typography.fontFamily.regular,
   },
   arrow: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },

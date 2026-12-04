@@ -79,12 +79,23 @@ function EmailLine({ email, onPress }) {
   );
 }
 
+function formatPlanExpiry(timestamp) {
+  return new Date(timestamp).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export default function ProfileScreen({
   userName = '',
   email = '',
   phoneNumber = '',
   stateName = '',
   batchYear = '',
+  activePlanExpiry = null,
+  entitlementsLoaded = false,
+  entitlementsLoadError = null,
   onNavigate,
   onNotificationPress,
   onOpenAttempts,
@@ -101,6 +112,14 @@ export default function ProfileScreen({
   const [isSavingEmail, setIsSavingEmail] = useState(false);
   const displayName = userName.trim() || 'Student';
   const initial = displayName.charAt(0).toUpperCase();
+  const hasActivePlan = Number.isFinite(activePlanExpiry) && activePlanExpiry > Date.now();
+  const planStatusMessage = entitlementsLoadError
+    ? 'Plan status unavailable'
+    : !entitlementsLoaded
+      ? 'Checking active plan...'
+      : hasActivePlan
+        ? `Plan expires ${formatPlanExpiry(activePlanExpiry)}`
+        : 'No plan currently active';
 
   function openEmailEditor() {
     setEmailDraft(email);
@@ -181,6 +200,15 @@ export default function ProfileScreen({
             <EmailLine email={email} onPress={openEmailEditor} />
           </View>
         </GlassCard>
+
+        <View style={styles.planStatus}>
+          <Feather
+            name={entitlementsLoadError ? 'alert-circle' : hasActivePlan ? 'clock' : 'info'}
+            size={16}
+            color={entitlementsLoadError ? '#C0445A' : hasActivePlan ? theme.teal : theme.muted}
+          />
+          <Text style={styles.planStatusText}>{planStatusMessage}</Text>
+        </View>
 
         <Text style={styles.sectionTitle}>Study Activity</Text>
         <View style={styles.menuList}>
@@ -358,6 +386,21 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     marginLeft: 16,
+  },
+  planStatus: {
+    minHeight: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 9,
+    marginBottom: -10,
+    paddingHorizontal: 4,
+  },
+  planStatusText: {
+    color: theme.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: typography.fontFamily.medium,
   },
   name: {
     fontSize: 21,
