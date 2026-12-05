@@ -25,7 +25,7 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
   const insets = useSafeAreaInsets();
   const [phoneNumber, setPhoneNumber] = useState(initialPhoneNumber);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const logoWidth = Math.min(width * 0.58, 320);
+  const logoWidth = Math.min(width * 0.32, 160);
   const isPhoneNumberValid = isValidPhoneNumber(phoneNumber);
   const canRequestOtp = isPhoneNumberValid && !isSubmitting;
 
@@ -56,7 +56,7 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
         <Image
           source={require('../../assets/images/splenexa-logo.png')}
           resizeMode="contain"
-          style={[styles.logo, { width: logoWidth, aspectRatio: 272.78 / 73.98 }]}
+          style={[styles.logo, { width: logoWidth, aspectRatio: 1 }]}
           accessibilityLabel="Splenexa"
         />
 

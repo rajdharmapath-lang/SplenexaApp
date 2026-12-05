@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./src/assets/images/splenexa-logo.png",
     "splash": {
       "backgroundColor": "#8CD3E5",
       "resizeMode": "contain"
@@ -13,7 +14,11 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.rajdharmapath.splenexa"
+      "package": "com.rajdharmapath.splenexa",
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/images/splenexa-logo.png",
+        "backgroundColor": "#FFFFFF"
+      }
     }
   }
 }

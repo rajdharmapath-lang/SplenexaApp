@@ -19,7 +19,7 @@ export default function SplashScreen() {
     return () => animation.stop();
   }, [pulse]);
 
-  const logoWidth = Math.min(width * 0.75, 650);
+  const logoWidth = Math.min(width * 0.42, 240);
   const dotSize = Math.max(10, Math.min(width * 0.026, 22));
 
   return (
@@ -29,7 +29,7 @@ export default function SplashScreen() {
         <Image
           source={require('../../assets/images/splenexa-logo.png')}
           resizeMode="contain"
-          style={{ width: logoWidth, aspectRatio: 272.78 / 73.98 }}
+          style={{ width: logoWidth, aspectRatio: 1 }}
           accessibilityLabel="Splenexa"
         />
       </View>

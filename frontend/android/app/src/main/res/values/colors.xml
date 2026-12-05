@@ -2,4 +2,5 @@
   <color name="splashscreen_background">#8CD3E5</color>
   <color name="colorPrimary">#023c69</color>
   <color name="colorPrimaryDark">#8CD3E5</color>
+  <color name="iconBackground">#FFFFFF</color>
 </resources>
