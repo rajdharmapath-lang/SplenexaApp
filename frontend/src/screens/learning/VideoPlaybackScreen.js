@@ -27,6 +27,7 @@ function escapeHtmlAttribute(value) {
 export default function VideoPlaybackScreen({
   video,
   onBack,
+  onProgress,
   onNavigate,
   onNotificationPress,
 }) {
@@ -111,6 +112,7 @@ export default function VideoPlaybackScreen({
         const volumeToggle = document.getElementById('volume-toggle');
         const speedToggle = document.getElementById('speed-toggle');
         let seeking = false;
+        let lastReportedProgressPercent = -1;
         const speeds = [1, 1.25, 1.5, 2];
         let speedIndex = 0;
         const formatTime = (seconds) => {
@@ -133,7 +135,20 @@ export default function VideoPlaybackScreen({
           playToggle.textContent = video.paused ? '▶' : 'Ⅱ';
           playToggle.setAttribute('aria-label', video.paused ? 'Play video' : 'Pause video');
         };
-        video.addEventListener('timeupdate', updateProgress);
+        const reportProgress = () => {
+          if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+          const progress = Math.max(0, Math.min(1, video.currentTime / video.duration));
+          const progressPercent = Math.round(progress * 100);
+          if (progressPercent === lastReportedProgressPercent) return;
+          lastReportedProgressPercent = progressPercent;
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'progress', progress }));
+          }
+        };
+        video.addEventListener('timeupdate', () => {
+          updateProgress();
+          reportProgress();
+        });
         video.addEventListener('loadedmetadata', updateProgress);
         video.addEventListener('durationchange', updateProgress);
         video.addEventListener('play', updatePlayButton);
@@ -184,6 +199,28 @@ export default function VideoPlaybackScreen({
       </script></body></html>`;
   }, [content]);
 
+  const handleWebViewMessage = (event) => {
+    let message;
+    try {
+      message = JSON.parse(event.nativeEvent.data);
+    } catch (error) {
+      console.error('Video player sent an invalid progress update.', error);
+      return;
+    }
+
+    if (message?.type !== 'progress') return;
+    if (
+      typeof message.progress !== 'number' ||
+      !Number.isFinite(message.progress) ||
+      message.progress < 0 ||
+      message.progress > 1
+    ) {
+      console.error('Video player sent an invalid progress value.');
+      return;
+    }
+    onProgress?.(message.progress);
+  };
+
   return (
     <AppBackground variant="videoTopic">
       <StatusBar barStyle="dark-content" />
@@ -232,6 +269,7 @@ export default function VideoPlaybackScreen({
               allowsFullscreenVideo
               allowsInlineMediaPlayback
               mediaPlaybackRequiresUserAction={false}
+              onMessage={handleWebViewMessage}
               originWhitelist={['*']}
               source={{ html: playerHtml }}
               style={styles.webView}

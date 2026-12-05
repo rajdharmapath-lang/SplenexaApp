@@ -143,7 +143,6 @@ export default function VideoLibraryScreen({
       thumbnail: video.thumbnailUrl ? { uri: video.thumbnailUrl } : null,
       accessType: video.accessType,
       type: video.featuredVideo ? 'featured' : 'lesson',
-      progress: 0,
     }));
     onOpenSubject?.({ ...subject, videos: subjectVideos });
   };

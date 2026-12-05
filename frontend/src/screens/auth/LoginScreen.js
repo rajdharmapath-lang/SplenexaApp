@@ -49,7 +49,7 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 28 },
+          { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 54 },
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={Keyboard.dismiss}

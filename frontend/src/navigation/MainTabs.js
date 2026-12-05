@@ -47,6 +47,7 @@ const STREAK_RESET_MARKER_KEY = 'splenexa.learning-streak-reset.2026-11-07';
 const DAILY_QUESTION_STORAGE_KEY_PREFIX = 'splenexa.daily-question.';
 const DAILY_QUESTION_SELECTION_KEY_PREFIX = 'splenexa.daily-question-selection.';
 const LAST_WATCHED_VIDEO_STORAGE_KEY = 'splenexa.last-watched-video.v1';
+const VIDEO_PROGRESS_STORAGE_KEY = 'splenexa.video-progress.v1';
 
 const TEST_CATEGORIES = {
   grandTest: 'Grand Test',
@@ -142,6 +143,7 @@ export default function MainTabs({
   const [videoTopicReturnScreen, setVideoTopicReturnScreen] = useState('videos');
   const [videoPlayerReturnScreen, setVideoPlayerReturnScreen] = useState('videoTopic');
   const [videoSubjectVideos, setVideoSubjectVideos] = useState([]);
+  const [videoProgress, setVideoProgress] = useState({});
   const [selectedVideo, setSelectedVideo] = useState(null);
   const [lastWatchedVideo, setLastWatchedVideo] = useState(null);
   const [questionTitle, setQuestionTitle] = useState('');
@@ -180,6 +182,8 @@ export default function MainTabs({
   const bookmarkSaveQueueRef = useRef(Promise.resolve());
   const activityDatesRef = useRef([]);
   const streakSaveQueueRef = useRef(Promise.resolve());
+  const videoProgressRef = useRef({});
+  const videoProgressSaveQueueRef = useRef(Promise.resolve());
   const streakLoadPromiseRef = useRef(null);
   const streakLoadFailedRef = useRef(false);
   const attemptLocksMigratedRef = useRef(false);
@@ -204,6 +208,43 @@ export default function MainTabs({
       }
     };
     restoreLastWatchedVideo();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const restoreVideoProgress = async () => {
+      try {
+        const storedProgress = await SecureStore.getItemAsync(VIDEO_PROGRESS_STORAGE_KEY);
+        if (!storedProgress) return;
+
+        const parsedProgress = JSON.parse(storedProgress);
+        if (!parsedProgress || typeof parsedProgress !== 'object' || Array.isArray(parsedProgress)) {
+          throw new Error('Saved video progress must be an object.');
+        }
+
+        const restoredProgress = {};
+        Object.entries(parsedProgress).forEach(([videoId, progress]) => {
+          if (!videoId || typeof progress !== 'number' || !Number.isFinite(progress) || progress < 0 || progress > 1) {
+            throw new Error('Saved video progress contains an invalid entry.');
+          }
+          restoredProgress[videoId] = progress;
+        });
+
+        if (!active) return;
+        const mergedProgress = { ...restoredProgress };
+        Object.entries(videoProgressRef.current).forEach(([videoId, progress]) => {
+          mergedProgress[videoId] = Math.max(mergedProgress[videoId] || 0, progress);
+        });
+        videoProgressRef.current = mergedProgress;
+        setVideoProgress(mergedProgress);
+      } catch (error) {
+        console.error('Unable to restore saved video progress.', error);
+      }
+    };
+    restoreVideoProgress();
     return () => {
       active = false;
     };
@@ -1156,11 +1197,30 @@ export default function MainTabs({
     });
   };
 
+  const updateVideoProgress = useCallback((videoId, progress) => {
+    if (typeof videoId !== 'string' || !Number.isFinite(progress) || progress < 0 || progress > 1) {
+      return;
+    }
+    const currentProgress = videoProgressRef.current[videoId] || 0;
+    if (progress <= currentProgress) return;
+    const nextProgress = { ...videoProgressRef.current, [videoId]: progress };
+    videoProgressRef.current = nextProgress;
+    setVideoProgress(nextProgress);
+    videoProgressSaveQueueRef.current = videoProgressSaveQueueRef.current
+      .catch(() => undefined)
+      .then(() => SecureStore.setItemAsync(VIDEO_PROGRESS_STORAGE_KEY, JSON.stringify(nextProgress)))
+      .catch((error) => console.error('Unable to save video progress.', error));
+  }, []);
+
   const signOut = async () => {
     try {
       await SecureStore.deleteItemAsync(LAST_WATCHED_VIDEO_STORAGE_KEY);
+      await videoProgressSaveQueueRef.current;
+      await SecureStore.deleteItemAsync(VIDEO_PROGRESS_STORAGE_KEY);
+      videoProgressRef.current = {};
+      setVideoProgress({});
     } catch (error) {
-      console.error('Unable to clear the last watched video during sign out.', error);
+      console.error('Unable to clear saved video state during sign out.', error);
     }
     setLastWatchedVideo(null);
     onSignOut?.();
@@ -1900,7 +1960,10 @@ export default function MainTabs({
     return withAppAlert(
       <AnatomyVideoCardScreen
         title={videoSubjectTitle}
-        videos={videoSubjectVideos}
+        videos={videoSubjectVideos.map((video) => ({
+          ...video,
+          progress: videoProgress[String(video.id)] ?? 0,
+        }))}
         onBack={() => setActiveScreen(videoTopicReturnScreen)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
@@ -1915,6 +1978,7 @@ export default function MainTabs({
       <VideoPlaybackScreen
         video={selectedVideo}
         onBack={() => setActiveScreen(videoPlayerReturnScreen)}
+        onProgress={(progress) => updateVideoProgress(String(selectedVideo.id), progress)}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
       />,
