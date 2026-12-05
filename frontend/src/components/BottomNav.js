@@ -1,8 +1,14 @@
 import { useState } from 'react';
-import { Image,
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Image,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
+  TextInput,
   View,
 } from 'react-native';
 import Text from './AppText';
@@ -12,6 +18,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard, { glassCardEffects, theme } from './GlassCard';
 import typography from '../theme/typography';
+import { searchMedicalStudyQuestion } from '../services/aiSearchService';
 
 const ICON_SIZE = 34;
 const CENTER_ICON_SIZE = 68;
@@ -62,6 +69,10 @@ export default function BottomNav({
 }) {
   const insets = useSafeAreaInsets();
   const [aiSearchVisible, setAISearchVisible] = useState(false);
+  const [aiQuestion, setAIQuestion] = useState('');
+  const [aiAnswer, setAIAnswer] = useState(null);
+  const [aiSearchError, setAISearchError] = useState('');
+  const [aiSearchLoading, setAISearchLoading] = useState(false);
   const activeTests = active === 'tests' || active === 'testSeries';
   const navigate = (tab) => {
     if (onTabPress) {
@@ -71,6 +82,22 @@ export default function BottomNav({
 
     onNavigate?.(tab);
   };
+
+  const submitAISearch = async () => {
+    const question = aiQuestion.trim();
+    if (!question || aiSearchLoading) return;
+    setAISearchLoading(true);
+    setAISearchError('');
+    setAIAnswer(null);
+    try {
+      setAIAnswer(await searchMedicalStudyQuestion(question));
+    } catch (error) {
+      setAISearchError(error.message);
+    } finally {
+      setAISearchLoading(false);
+    }
+  };
+
   return (
     <>
       <View
@@ -176,59 +203,106 @@ export default function BottomNav({
             onPress={() => setAISearchVisible(false)}
             style={StyleSheet.absoluteFill}
           />
-          <GlassCard
-            {...glassCardEffects}
-            radius={30}
-            style={styles.modalCard}
-            contentStyle={styles.modalContent}
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.keyboardAvoiding}
           >
-            <View style={styles.modalHeader}>
-              <LinearGradient
-                colors={theme.accent}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.aiAvatar}
-              >
-                <Ionicons name="sparkles" size={24} color="#FFFFFF" />
-              </LinearGradient>
-              <View style={styles.modalHeading}>
-                <Text style={styles.modalTitle}>AI Search</Text>
-                <Text style={styles.modalSubtitle}>Your study companion is on its way</Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                hitSlop={10}
-                onPress={() => setAISearchVisible(false)}
-                style={styles.closeButton}
-              >
-                <Feather name="x" size={21} color={theme.navy} />
-              </Pressable>
-            </View>
-
-            <View style={styles.chatBubble}>
-              <Text style={styles.chatMessage}>
-                AI Search is coming soon! Get ready to explore your study topics and find helpful answers in a whole new way.
-              </Text>
-            </View>
-            <Text style={styles.modalFootnote}>A smarter way to study is just around the corner.</Text>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setAISearchVisible(false)}
-              style={({ pressed }) => [styles.modalAction, pressed && styles.modalActionPressed]}
+            <GlassCard
+              {...glassCardEffects}
+              radius={30}
+              style={styles.modalCard}
+              contentStyle={styles.modalContent}
             >
-              <LinearGradient
-                colors={theme.accent}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.modalActionGradient}
+              <View style={styles.modalHeader}>
+                <LinearGradient
+                  colors={theme.accent}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.aiAvatar}
+                >
+                  <Ionicons name="sparkles" size={24} color="#FFFFFF" />
+                </LinearGradient>
+                <View style={styles.modalHeading}>
+                  <Text style={styles.modalTitle}>AI Search</Text>
+                  <Text style={styles.modalSubtitle}>Your medical study companion</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  hitSlop={10}
+                  onPress={() => setAISearchVisible(false)}
+                  style={styles.closeButton}
+                >
+                  <Feather name="x" size={21} color={theme.navy} />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                style={styles.aiConversation}
+                contentContainerStyle={styles.aiConversationContent}
+                keyboardShouldPersistTaps="handled"
               >
-                <Text style={styles.modalActionText}>Sounds exciting</Text>
-                <Feather name="arrow-right" size={18} color="#FFFFFF" />
-              </LinearGradient>
-            </Pressable>
-          </GlassCard>
+                {aiAnswer ? (
+                  <>
+                    <View style={styles.questionBubble}>
+                      <Text style={styles.chatMessage}>{aiQuestion.trim()}</Text>
+                    </View>
+                    <View style={styles.chatBubble}>
+                      <Text style={styles.answerLabel}>STUDY ANSWER</Text>
+                      <Text style={styles.chatMessage}>{aiAnswer.answer}</Text>
+                    </View>
+                    <Text style={styles.modalFootnote}>{aiAnswer.disclaimer}</Text>
+                  </>
+                ) : (
+                  <View style={styles.chatBubble}>
+                    <Text style={styles.chatMessage}>
+                      Ask a medicine or biomedical science question to get an explanation for your studies.
+                    </Text>
+                  </View>
+                )}
+                {aiSearchError ? (
+                  <Text accessibilityRole="alert" style={styles.errorMessage}>
+                    {aiSearchError}
+                  </Text>
+                ) : null}
+              </ScrollView>
+
+              <View style={styles.searchInputWrap}>
+                <TextInput
+                  accessibilityLabel="Ask a medical study question"
+                  editable={!aiSearchLoading}
+                  maxLength={1000}
+                  multiline
+                  onChangeText={setAIQuestion}
+                  onSubmitEditing={submitAISearch}
+                  placeholder="Search a medical study topic..."
+                  placeholderTextColor={theme.muted}
+                  returnKeyType="search"
+                  style={styles.searchInput}
+                  value={aiQuestion}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Search with AI"
+                  accessibilityState={{ disabled: aiSearchLoading || !aiQuestion.trim(), busy: aiSearchLoading }}
+                  disabled={aiSearchLoading || !aiQuestion.trim()}
+                  onPress={submitAISearch}
+                  style={({ pressed }) => [
+                    styles.searchButton,
+                    (aiSearchLoading || !aiQuestion.trim()) && styles.searchButtonDisabled,
+                    pressed && styles.modalActionPressed,
+                  ]}
+                >
+                  {aiSearchLoading
+                    ? <ActivityIndicator size="small" color="#FFFFFF" />
+                    : <Feather name="arrow-up" size={21} color="#FFFFFF" />}
+                </Pressable>
+              </View>
+              <Text style={styles.disclaimerNote}>
+                For study only. Verify important details; do not enter patient-identifying information.
+              </Text>
+            </GlassCard>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </>
@@ -324,10 +398,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: 'rgba(10,18,70,0.5)',
   },
+  keyboardAvoiding: {
+    width: '100%',
+  },
   modalCard: {
     width: '100%',
     maxWidth: 400,
     alignSelf: 'center',
+    maxHeight: '90%',
   },
   modalContent: {
     padding: 22,
@@ -375,17 +453,90 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.8)',
   },
+  questionBubble: {
+    alignSelf: 'flex-end',
+    maxWidth: '90%',
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 20,
+    borderTopRightRadius: 6,
+    backgroundColor: 'rgba(26,168,232,0.14)',
+  },
+  aiConversation: {
+    maxHeight: 320,
+    marginTop: 12,
+  },
+  aiConversationContent: {
+    paddingBottom: 2,
+  },
+  answerLabel: {
+    marginBottom: 8,
+    color: theme.teal,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    fontFamily: typography.fontFamily.bold,
+  },
   chatMessage: {
     color: theme.navy,
     fontSize: 16,
     lineHeight: 24,
     fontFamily: typography.fontFamily.regular,
   },
+  errorMessage: {
+    marginTop: 12,
+    color: '#B42318',
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: typography.fontFamily.medium,
+  },
   modalFootnote: {
     marginTop: 12,
     color: theme.muted,
     fontSize: 13,
     lineHeight: 19,
+    textAlign: 'center',
+    fontFamily: typography.fontFamily.regular,
+  },
+  searchInputWrap: {
+    minHeight: 54,
+    maxHeight: 116,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+    paddingLeft: 15,
+    paddingRight: 7,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.68)',
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 104,
+    paddingVertical: 11,
+    color: theme.navy,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: typography.fontFamily.regular,
+  },
+  searchButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 21,
+    backgroundColor: theme.teal,
+  },
+  searchButtonDisabled: {
+    opacity: 0.48,
+  },
+  disclaimerNote: {
+    marginTop: 8,
+    color: theme.muted,
+    fontSize: 11,
+    lineHeight: 16,
     textAlign: 'center',
     fontFamily: typography.fontFamily.regular,
   },
