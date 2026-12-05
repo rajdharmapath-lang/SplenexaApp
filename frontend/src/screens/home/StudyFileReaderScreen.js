@@ -9,8 +9,6 @@ import {
 import Text from '../../components/AppText';
 import { Feather } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import typography from '../../theme/typography';
@@ -146,8 +144,6 @@ export default function StudyFileReaderScreen({ file, onBack }) {
   const [highlightError, setHighlightError] = useState('');
   const [webViewLoaded, setWebViewLoaded] = useState(false);
   const [savingHighlight, setSavingHighlight] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadMessage, setDownloadMessage] = useState('');
   const [webError, setWebError] = useState('');
 
   useEffect(() => {
@@ -160,7 +156,6 @@ export default function StudyFileReaderScreen({ file, onBack }) {
     setHighlightError('');
     setPendingSelection(null);
     setWebError('');
-    setDownloadMessage('');
     Promise.all([
       fetchStudyFileContent(file.id),
       fetchStudyFileHighlights(file.id).catch((error) => {
@@ -241,35 +236,6 @@ export default function StudyFileReaderScreen({ file, onBack }) {
     }
   };
 
-  const downloadFile = async () => {
-    if (!file.allowDownload || downloading) return;
-    setDownloading(true);
-    setDownloadMessage('');
-    try {
-      const access = await fetchStudyFileContent(file.id, true);
-      if (!FileSystem.documentDirectory) throw new Error('File storage is unavailable on this device.');
-      const fileName = (access.fileName || file.materialTitle || 'study-file')
-        .replace(/[\\/:*?"<>|]/g, '_');
-      const targetUri = `${FileSystem.documentDirectory}${Date.now()}-${fileName}`;
-      const downloaded = await FileSystem.downloadAsync(access.url, targetUri);
-      if (downloaded.status < 200 || downloaded.status >= 300) {
-        throw new Error(`The file download failed (HTTP ${downloaded.status}).`);
-      }
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(downloaded.uri, {
-          mimeType: access.mimeType,
-          dialogTitle: 'Save or share study file',
-        });
-      } else {
-        setDownloadMessage('File saved to the app documents folder.');
-      }
-    } catch (error) {
-      setDownloadMessage(error.message);
-    } finally {
-      setDownloading(false);
-    }
-  };
-
   return (
     <AppBackground variant="preview">
       <StatusBar barStyle="dark-content" />
@@ -285,19 +251,7 @@ export default function StudyFileReaderScreen({ file, onBack }) {
             <Feather name="chevron-left" size={30} color={theme.navy} />
           </Pressable>
           <Text numberOfLines={2} style={styles.title}>{file.materialTitle}</Text>
-          {file.allowDownload ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Download file"
-              disabled={downloading}
-              onPress={downloadFile}
-              style={styles.headerButton}
-            >
-              {downloading
-                ? <ActivityIndicator size="small" color={theme.navy} />
-                : <Feather name="download" size={22} color={theme.navy} />}
-            </Pressable>
-          ) : <View style={styles.headerButton} />}
+          <View style={styles.headerButton} />
         </View>
 
         {loading ? (
@@ -342,9 +296,9 @@ export default function StudyFileReaderScreen({ file, onBack }) {
           </View>
         )}
 
-        {highlightError || webError || downloadMessage ? (
+        {highlightError || webError ? (
           <Text accessibilityRole="alert" style={styles.notice}>
-            {highlightError || webError || downloadMessage}
+            {highlightError || webError}
           </Text>
         ) : null}
       </View>

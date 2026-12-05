@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
+  Alert,
   Keyboard,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -18,6 +20,7 @@ import typography from '../../theme/typography';
 import AppBackground from '../../components/AppBackground';
 import Text from '../../components/AppText';
 import { fetchQuestionBankProductNames } from '../../services/questionBankService';
+import { fetchPrivacyPolicyUrl } from '../../services/appConfigService';
 
 const BUILT_IN_PRODUCT_NAMES = {
   'pdf-library': 'PDF',
@@ -204,6 +207,19 @@ export default function ProfileScreen({
     }
   }
 
+  async function openPrivacyPolicy() {
+    try {
+      const privacyPolicyUrl = await fetchPrivacyPolicyUrl();
+      await Linking.openURL(privacyPolicyUrl);
+    } catch (error) {
+      console.error('Unable to open the Privacy Policy.', error);
+      Alert.alert(
+        'Privacy Policy unavailable',
+        error.message || 'Unable to open the Privacy Policy. Please try again later.',
+      );
+    }
+  }
+
   return (
     <AppBackground variant="profile">
       <View pointerEvents="none" style={[styles.glow, styles.glowTop]} />
@@ -353,6 +369,12 @@ export default function ProfileScreen({
             title="Notification Settings"
             subtitle="Manage your notifications and updates"
             onPress={onNotificationPress}
+          />
+          <MenuRow
+            icon={<Feather name="shield" size={24} color={theme.teal} />}
+            title="Privacy Policy"
+            subtitle="Read how we protect your data"
+            onPress={openPrivacyPolicy}
           />
         </View>
         <Pressable

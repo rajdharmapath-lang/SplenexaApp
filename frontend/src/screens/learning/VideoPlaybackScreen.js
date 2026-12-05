@@ -72,14 +72,16 @@ export default function VideoPlaybackScreen({
         .control-row button{min-width:24px;height:30px;padding:0;border:0;background:transparent;color:#fff;font:14px Arial,sans-serif;touch-action:manipulation}
         .play-toggle{font-size:18px!important}
         .time-display{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-        .seek-button{min-width:30px!important;border-radius:14px!important;background:rgba(255,255,255,.14)!important;font-size:16px!important;font-weight:600!important}
+        .seek-button{display:grid;place-items:center;min-width:36px!important;height:36px!important;border-radius:18px!important;background:transparent!important;color:#fff}
+        .seek-icon{width:24px;height:24px;fill:currentColor}
+        .seek-forward{transform:scaleX(-1)}
         .control-spacer{flex:1;min-width:0}
         .speed-toggle{min-width:32px!important;font-weight:600!important}
         .fullscreen-toggle{font-size:18px!important}
         .player.is-fullscreen{position:fixed;inset:0;z-index:9999}
       </style>
       </head><body><div class="player">
-        <video id="video-player" autoplay playsinline preload="metadata" oncontextmenu="return false">
+        <video id="video-player" autoplay playsinline preload="metadata" controlsList="nodownload" oncontextmenu="return false">
           <source src="${url}" type="${mimeType}">Video playback is not supported on this device.
         </video>
         <div class="player-controls">
@@ -87,8 +89,12 @@ export default function VideoPlaybackScreen({
           <div class="control-row">
             <button class="play-toggle" id="play-toggle" type="button" aria-label="Pause video">Ⅱ</button>
             <span class="time-display" id="time-display">0:00 / 0:00</span>
-            <button class="seek-button" type="button" data-seek="-10" aria-label="Back 10 seconds">&lt;</button>
-            <button class="seek-button" type="button" data-seek="10" aria-label="Forward 10 seconds">&gt;</button>
+            <button class="seek-button" type="button" data-seek="-10" aria-label="Back 10 seconds">
+              <svg class="seek-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5v14L0 12zM23 5v14L11 12z"/></svg>
+            </button>
+            <button class="seek-button" type="button" data-seek="10" aria-label="Forward 10 seconds">
+              <svg class="seek-icon seek-forward" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5v14L0 12zM23 5v14L11 12z"/></svg>
+            </button>
             <span class="control-spacer"></span>
             <button id="volume-toggle" type="button" aria-label="Mute video">🔊</button>
             <button class="speed-toggle" id="speed-toggle" type="button" aria-label="Playback speed">1×</button>

@@ -76,7 +76,7 @@ function VideoCard({ video, thumbnailWidth, hasProductAccess, onPlay }) {
 
         <View style={styles.details}>
           <TypePill type={video.type} />
-          <Text style={styles.videoTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <Text style={styles.videoTitle} numberOfLines={1}>
             {video.title}
           </Text>
 
@@ -122,7 +122,7 @@ export default function AnatomyVideoCardScreen({
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const thumbnailWidth = Math.round(width * 0.34);
+  const thumbnailWidth = Math.round(width * 0.30);
 
   return (
     <AppBackground variant="videoTopic">
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.82)',
   },
   thumbnail: {
-    height: 108,
+    height: 114,
     borderRadius: 18,
     backgroundColor: '#CFE6F3',
   },
@@ -282,12 +282,12 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontFamily: typography.fontFamily.semiBold,
-    fontSize: 12,
+    fontSize: 13,
     color: '#1F4FB0',
   },
   videoTitle: {
     fontFamily: typography.fontFamily.bold,
-    fontSize: 19,
+    fontSize: 18,
     color: theme.navy,
     marginTop: 6,
   },
@@ -302,12 +302,12 @@ const styles = StyleSheet.create({
   },
   doctorName: {
     fontFamily: typography.fontFamily.semiBold,
-    fontSize: 12.5,
+    fontSize: 14,
     color: theme.navy,
   },
   doctorRole: {
     fontFamily: typography.fontFamily.regular,
-    fontSize: 11.5,
+    fontSize: 13,
     color: '#4F7DB8',
   },
   duration: {
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   },
   durationText: {
     fontFamily: typography.fontFamily.semiBold,
-    fontSize: 12,
+    fontSize: 13,
     color: theme.navy,
   },
   progressRow: {
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
     width: 38,
     textAlign: 'right',
     fontFamily: typography.fontFamily.semiBold,
-    fontSize: 13,
+    fontSize: 14,
     color: theme.navy,
   },
   emptyCard: {
