@@ -17,6 +17,13 @@ import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import typography from '../../theme/typography';
 import AppBackground from '../../components/AppBackground';
 import Text from '../../components/AppText';
+import { fetchQuestionBankProductNames } from '../../services/questionBankService';
+
+const BUILT_IN_PRODUCT_NAMES = {
+  'pdf-library': 'PDF',
+  'video-library': 'Video',
+  'image-based-test': 'Image Bank',
+};
 
 function InfoLine({ icon, label, value }) {
   if (!value) {
@@ -94,6 +101,7 @@ export default function ProfileScreen({
   stateName = '',
   batchYear = '',
   activePlanExpiry = null,
+  activePlanProducts = [],
   entitlementsLoaded = false,
   entitlementsLoadError = null,
   onNavigate,
@@ -110,6 +118,11 @@ export default function ProfileScreen({
   const [emailDraft, setEmailDraft] = useState(email);
   const [emailError, setEmailError] = useState('');
   const [isSavingEmail, setIsSavingEmail] = useState(false);
+  const [accessDetailsExpanded, setAccessDetailsExpanded] = useState(false);
+  const [accessProducts, setAccessProducts] = useState([]);
+  const [accessProductsLoaded, setAccessProductsLoaded] = useState(false);
+  const [accessProductsLoading, setAccessProductsLoading] = useState(false);
+  const [accessProductsError, setAccessProductsError] = useState('');
   const displayName = userName.trim() || 'Student';
   const initial = displayName.charAt(0).toUpperCase();
   const hasActivePlan = Number.isFinite(activePlanExpiry) && activePlanExpiry > Date.now();
@@ -117,9 +130,53 @@ export default function ProfileScreen({
     ? 'Plan status unavailable'
     : !entitlementsLoaded
       ? 'Checking active plan...'
-      : hasActivePlan
-        ? `Plan expires ${formatPlanExpiry(activePlanExpiry)}`
-        : 'No plan currently active';
+      : 'No plan currently active';
+
+  async function loadAccessProducts() {
+    if (!activePlanProducts.length) {
+      setAccessProductsLoaded(true);
+      setAccessProducts([]);
+      return;
+    }
+
+    setAccessProductsLoading(true);
+    setAccessProductsError('');
+    try {
+      const needsCatalogLookup = activePlanProducts.some(
+        (product) => !BUILT_IN_PRODUCT_NAMES[product.productId],
+      );
+      const catalogProducts = needsCatalogLookup ? await fetchQuestionBankProductNames() : [];
+      const productNamesById = new Map(
+        catalogProducts.map((product) => [product.id, product.name]),
+      );
+      setAccessProducts(activePlanProducts.map((product) => ({
+        id: product.productId,
+        name: BUILT_IN_PRODUCT_NAMES[product.productId] ||
+          productNamesById.get(product.productId) ||
+          'Product name unavailable',
+        durationLabel: product.durationLabel,
+      })));
+      setAccessProductsLoaded(true);
+    } catch (error) {
+      console.error('Unable to load product names for profile access details.', error);
+      setAccessProductsError('Unable to load product names. Tap the card to retry.');
+    } finally {
+      setAccessProductsLoading(false);
+    }
+  }
+
+  function toggleAccessDetails() {
+    if (accessDetailsExpanded) {
+      if (accessProductsError && !accessProductsLoading) {
+        loadAccessProducts();
+        return;
+      }
+      setAccessDetailsExpanded(false);
+      return;
+    }
+    setAccessDetailsExpanded(true);
+    if (!accessProductsLoaded && !accessProductsLoading) loadAccessProducts();
+  }
 
   function openEmailEditor() {
     setEmailDraft(email);
@@ -201,14 +258,69 @@ export default function ProfileScreen({
           </View>
         </GlassCard>
 
-        <View style={styles.planStatus}>
-          <Feather
-            name={entitlementsLoadError ? 'alert-circle' : hasActivePlan ? 'clock' : 'info'}
-            size={16}
-            color={entitlementsLoadError ? '#C0445A' : hasActivePlan ? theme.teal : theme.muted}
-          />
-          <Text style={styles.planStatusText}>{planStatusMessage}</Text>
-        </View>
+        {entitlementsLoaded && !entitlementsLoadError ? (
+          hasActivePlan ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Prime Member, valid till ${formatPlanExpiry(activePlanExpiry)}. ${accessDetailsExpanded ? 'Hide' : 'Show'} products you can access.`}
+              accessibilityState={{ expanded: accessDetailsExpanded }}
+              onPress={toggleAccessDetails}
+              style={({ pressed }) => [styles.activePlanCard, pressed && styles.pressed]}
+            >
+              <View style={styles.activePlanTitleRow}>
+                <MaterialCommunityIcons name="crown" size={28} color={theme.teal} />
+                <Text numberOfLines={1} style={styles.activePlanName}>Prime Member</Text>
+                <Feather
+                  name={accessDetailsExpanded ? 'chevron-down' : 'chevron-right'}
+                  size={22}
+                  color={theme.teal}
+                />
+              </View>
+              <Text style={styles.activePlanValidity}>
+                Valid till {formatPlanExpiry(activePlanExpiry)}
+              </Text>
+              {accessDetailsExpanded ? (
+                <View style={styles.accessDetails}>
+                  <Text style={styles.accessDetailsTitle}>Products you can access</Text>
+                  {accessProductsLoading ? (
+                    <Text style={styles.accessProductText}>Loading product details…</Text>
+                  ) : accessProductsError ? (
+                    <Text style={styles.accessProductsError}>{accessProductsError}</Text>
+                  ) : accessProducts.length ? (
+                    <View style={styles.accessProductList}>
+                      {accessProducts.map((product) => (
+                        <View key={product.id} style={styles.accessProductChip}>
+                          <Text style={styles.accessProductText}>{product.name}</Text>
+                          {product.durationLabel ? (
+                            <Text style={styles.accessProductDuration}>{product.durationLabel}</Text>
+                          ) : null}
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={styles.accessProductText}>No product details are available.</Text>
+                  )}
+                </View>
+              ) : null}
+            </Pressable>
+          ) : (
+            <View style={styles.activePlanCard}>
+              <View style={styles.activePlanTitleRow}>
+                <MaterialCommunityIcons name="crown" size={28} color={theme.muted} />
+                <Text numberOfLines={1} style={styles.activePlanName}>No Active Plan</Text>
+              </View>
+            </View>
+          )
+        ) : (
+          <View style={styles.planStatus}>
+            <Feather
+              name={entitlementsLoadError ? 'alert-circle' : 'info'}
+              size={16}
+              color={entitlementsLoadError ? '#C0445A' : theme.muted}
+            />
+            <Text style={styles.planStatusText}>{planStatusMessage}</Text>
+          </View>
+        )}
 
         <Text style={styles.sectionTitle}>Study Activity</Text>
         <View style={styles.menuList}>
@@ -395,6 +507,73 @@ const styles = StyleSheet.create({
     marginTop: 9,
     marginBottom: -10,
     paddingHorizontal: 4,
+  },
+  activePlanCard: {
+    minHeight: 104,
+    justifyContent: 'center',
+    marginTop: 14,
+    marginBottom: 4,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: 'rgba(0,157,197,0.32)',
+    backgroundColor: '#D8F8FF',
+  },
+  activePlanTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  activePlanName: {
+    flex: 1,
+    color: theme.navy,
+    fontSize: 20,
+    lineHeight: 26,
+    fontFamily: typography.fontFamily.bold,
+  },
+  activePlanValidity: {
+    marginTop: 8,
+    marginLeft: 40,
+    color: theme.muted,
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: typography.fontFamily.medium,
+  },
+  accessDetails: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,157,197,0.24)',
+  },
+  accessDetailsTitle: {
+    marginBottom: 8,
+    color: theme.navy,
+    fontSize: 14,
+    fontFamily: typography.fontFamily.semiBold,
+  },
+  accessProductList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  accessProductChip: {
+    minWidth: 74,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+  },
+  accessProductText: {
+    color: theme.navy,
+    fontSize: 13,
+    fontFamily: typography.fontFamily.medium,
+  },
+  accessProductDuration: {
+    marginTop: 2,
+    color: theme.muted,
+    fontSize: 11,
+    fontFamily: typography.fontFamily.regular,
   },
   planStatusText: {
     color: theme.muted,

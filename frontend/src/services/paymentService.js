@@ -90,6 +90,10 @@ export async function fetchUserEntitlements() {
       entitlement.productIds.some((productId) => typeof productId !== 'string') ||
       (entitlement.planId !== null &&
         (typeof entitlement.planId !== 'string' || !entitlement.planId)) ||
+      (entitlement.durationMonths !== undefined &&
+        (!Number.isInteger(Number(entitlement.durationMonths)) || Number(entitlement.durationMonths) < 1)) ||
+      (entitlement.startsAt !== undefined &&
+        (typeof entitlement.startsAt !== 'string' || !Number.isFinite(Date.parse(entitlement.startsAt)))) ||
       typeof entitlement.validUntil !== 'string' ||
       !Number.isFinite(Date.parse(entitlement.validUntil)),
     )

@@ -12,7 +12,6 @@ import {
 import Text from '../../components/AppText';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import typography from '../../theme/typography';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
@@ -25,31 +24,6 @@ function formatFileSize(fileSize) {
   return fileSize >= 1024 * 1024
     ? `${(fileSize / (1024 * 1024)).toFixed(1)} MB`
     : `${Math.max(1, Math.round(fileSize / 1024))} KB`;
-}
-
-function PdfSubjectIcon() {
-  return (
-    <Svg width={54} height={60} viewBox="0 0 72 80">
-      <Path
-        d="M18 5h24l14 14v51H18z M42 5v14h14 M26 34h21 M26 43h21"
-        fill="none"
-        stroke={theme.navy}
-        strokeWidth={3.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <SvgText
-        x="37"
-        y="62"
-        fill={theme.navy}
-        fontSize="13"
-        fontWeight="700"
-        textAnchor="middle"
-      >
-        PDF
-      </SvgText>
-    </Svg>
-  );
 }
 
 export default function StudyFileLibraryScreen({
@@ -260,7 +234,11 @@ export default function StudyFileLibraryScreen({
                       ) : (
                         <View style={styles.subjectIconTile}>
                           {areaType === 'pdf' ? (
-                            <PdfSubjectIcon />
+                            <Image
+                              source={require('../../assets/pdf.png')}
+                              resizeMode="contain"
+                              style={styles.pdfSubjectIcon}
+                            />
                           ) : (
                             <Feather name="image" size={32} color={theme.navy} />
                           )}
@@ -365,6 +343,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 24,
     backgroundColor: 'rgba(255,255,255,0.35)',
+  },
+  pdfSubjectIcon: {
+    width: 54,
+    height: 60,
   },
   subjectImage: {
     width: 104,

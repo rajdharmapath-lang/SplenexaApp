@@ -131,6 +131,7 @@ export default function MainTabs({
   const [entitlementsLoadError, setEntitlementsLoadError] = useState(null);
   const [nextEntitlementExpiry, setNextEntitlementExpiry] = useState(null);
   const [activePlanExpiry, setActivePlanExpiry] = useState(null);
+  const [activePlanProducts, setActivePlanProducts] = useState([]);
   const [entitlementRevision, setEntitlementRevision] = useState(0);
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewReturnScreen, setPreviewReturnScreen] = useState('home');
@@ -236,11 +237,51 @@ export default function MainTabs({
         .map((entitlement) => Date.parse(entitlement.validUntil))
         .filter((expiry) => Number.isFinite(expiry) && expiry > Date.now());
       setNextEntitlementExpiry(activeExpiries.length ? Math.min(...activeExpiries) : null);
-      const activePlanExpiries = entitlements
+      const activeEntitlements = entitlements
+        .map((entitlement) => ({
+          planId: entitlement.planId,
+          productIds: entitlement.productIds,
+          durationMonths: entitlement.durationMonths,
+          startsAt: entitlement.startsAt,
+          expiry: Date.parse(entitlement.validUntil),
+        }))
+        .filter((entitlement) => Number.isFinite(entitlement.expiry) && entitlement.expiry > Date.now());
+      const activeProductsById = new Map();
+      activeEntitlements.forEach((entitlement) => {
+        const durationMonths = Number(entitlement.durationMonths);
+        const startsAt = Date.parse(entitlement.startsAt);
+        const durationDays = Math.round((entitlement.expiry - startsAt) / 86400000);
+        const durationLabel = entitlement.planId &&
+          Number.isSafeInteger(durationMonths) &&
+          durationMonths > 0
+          ? `${durationMonths} month${durationMonths === 1 ? '' : 's'}`
+          : Number.isFinite(startsAt) && Number.isSafeInteger(durationDays) && durationDays > 0
+            ? `${durationDays} days`
+            : '';
+        entitlement.productIds.forEach((productId) => {
+          const id = String(productId);
+          const currentAccess = activeProductsById.get(id);
+          if (!currentAccess || entitlement.expiry > currentAccess.expiry) {
+            activeProductsById.set(id, { productId: id, durationLabel, expiry: entitlement.expiry });
+          }
+        });
+      });
+      setActivePlanProducts([...activeProductsById.values()].map(({ productId, durationLabel }) => ({
+        productId,
+        durationLabel,
+      })));
+      const activePlans = activeEntitlements
         .filter((entitlement) => typeof entitlement.planId === 'string' && entitlement.planId)
-        .map((entitlement) => Date.parse(entitlement.validUntil))
-        .filter((expiry) => Number.isFinite(expiry) && expiry > Date.now());
-      setActivePlanExpiry(activePlanExpiries.length ? Math.max(...activePlanExpiries) : null);
+        .sort((left, right) => right.expiry - left.expiry);
+      if (activePlans.length) {
+        setActivePlanExpiry(activePlans[0].expiry);
+      } else {
+        const activeGrants = activeEntitlements.filter((entitlement) => !entitlement.planId);
+        const latestGrantExpiry = activeGrants.length
+          ? Math.max(...activeGrants.map((grant) => grant.expiry))
+          : null;
+        setActivePlanExpiry(latestGrantExpiry);
+      }
       setEntitlementsLoadError(null);
     } catch (error) {
       console.error('Unable to load product access.', error);
@@ -250,6 +291,7 @@ export default function MainTabs({
       if (accessChanged) setEntitlementRevision((revision) => revision + 1);
       setNextEntitlementExpiry(null);
       setActivePlanExpiry(null);
+      setActivePlanProducts([]);
       setEntitlementsLoadError(error);
     } finally {
       setEntitlementsLoaded(true);
@@ -1898,6 +1940,7 @@ export default function MainTabs({
         stateName={userState}
         batchYear={batchYear}
         activePlanExpiry={activePlanExpiry}
+        activePlanProducts={activePlanProducts}
         entitlementsLoaded={entitlementsLoaded}
         entitlementsLoadError={entitlementsLoadError}
         onNavigate={onNavigate}

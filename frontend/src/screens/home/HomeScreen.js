@@ -299,6 +299,75 @@ export default function HomeScreen({
           </GlassCard>
         </Pressable>
 
+        {previousVideo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Play last watched video: ${previousVideo.title}`}
+            onPress={() => onOpenPreviousVideo?.(previousVideo)}
+            style={({ pressed }) => [styles.videoPressable, pressed && styles.cardPressed]}
+          >
+            <GlassCard {...glassCardEffects} contentStyle={styles.videoCardContent}>
+              <View style={styles.thumbnailWrap}>
+                {previousVideoThumbnail ? (
+                  <Image
+                    source={previousVideoThumbnail}
+                    resizeMode="cover"
+                    style={styles.videoThumbnail}
+                    accessibilityLabel={`${previousVideo.title} thumbnail`}
+                  />
+                ) : (
+                  <View style={[styles.videoThumbnail, styles.videoThumbnailFallback]}>
+                    <Feather name="video" size={30} color={theme.navy} />
+                  </View>
+                )}
+                <View style={styles.playButton}>
+                  <Ionicons name="play" size={20} color={theme.navy} />
+                </View>
+              </View>
+              <View style={styles.videoInfo}>
+                <Text numberOfLines={2} style={styles.videoTitle}>
+                  {previousVideo.title}
+                </Text>
+                <Text numberOfLines={1} style={styles.videoSubject}>
+                  {previousVideo.subject || 'Recently watched'}
+                </Text>
+              </View>
+            </GlassCard>
+          </Pressable>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={todayQuestionAvailable
+            ? `Answer today's ${todayQuestionSubject} question`
+            : 'Daily question is not available yet'}
+          accessibilityState={{ disabled: !todayQuestionAvailable }}
+          disabled={!todayQuestionAvailable}
+          onPress={onAnswerQuestion}
+          style={({ pressed }) => [
+            styles.questionPressable,
+            pressed && todayQuestionAvailable && styles.cardPressed,
+          ]}
+        >
+          <GlassCard {...glassCardEffects} contentStyle={styles.questionCardContent}>
+            <SectionTitle type="question" title="Today's Question" />
+            <Text style={styles.questionText}>{todayQuestion}</Text>
+            <View style={styles.questionFooter}>
+              <Text style={styles.questionSubject}>{todayQuestionSubject}</Text>
+              {todayQuestionAvailable ? (
+                <LinearGradient
+                  colors={['#4C6FE8', theme.mint]}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={styles.questionArrow}
+                >
+                  <Feather name="arrow-right" size={20} color="#FFFFFF" />
+                </LinearGradient>
+              ) : null}
+            </View>
+          </GlassCard>
+        </Pressable>
+
         <GlassCard
           {...glassCardEffects}
           style={styles.streakCard}
@@ -343,75 +412,6 @@ export default function HomeScreen({
           ) : null}
         </GlassCard>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={todayQuestionAvailable
-            ? `Answer today's ${todayQuestionSubject} question`
-            : 'Daily question is not available yet'}
-          accessibilityState={{ disabled: !todayQuestionAvailable }}
-          disabled={!todayQuestionAvailable}
-          onPress={onAnswerQuestion}
-          style={({ pressed }) => [
-            styles.questionPressable,
-            pressed && todayQuestionAvailable && styles.cardPressed,
-          ]}
-        >
-          <GlassCard {...glassCardEffects} contentStyle={styles.questionCardContent}>
-            <SectionTitle type="question" title="Today's Question" />
-            <Text style={styles.questionText}>{todayQuestion}</Text>
-            <View style={styles.questionFooter}>
-              <Text style={styles.questionSubject}>{todayQuestionSubject}</Text>
-              {todayQuestionAvailable ? (
-                <LinearGradient
-                  colors={['#4C6FE8', theme.mint]}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={styles.questionArrow}
-                >
-                  <Feather name="arrow-right" size={20} color="#FFFFFF" />
-                </LinearGradient>
-              ) : null}
-            </View>
-          </GlassCard>
-        </Pressable>
-
-        {previousVideo ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Play last watched video: ${previousVideo.title}`}
-            onPress={() => onOpenPreviousVideo?.(previousVideo)}
-            style={({ pressed }) => [styles.videoPressable, pressed && styles.cardPressed]}
-          >
-            <GlassCard {...glassCardEffects} contentStyle={styles.videoCardContent}>
-              <View style={styles.thumbnailWrap}>
-                {previousVideoThumbnail ? (
-                  <Image
-                    source={previousVideoThumbnail}
-                    resizeMode="cover"
-                    style={styles.videoThumbnail}
-                    accessibilityLabel={`${previousVideo.title} thumbnail`}
-                  />
-                ) : (
-                  <View style={[styles.videoThumbnail, styles.videoThumbnailFallback]}>
-                    <Feather name="video" size={30} color={theme.navy} />
-                  </View>
-                )}
-                <View style={styles.playButton}>
-                  <Ionicons name="play" size={20} color={theme.navy} />
-                </View>
-              </View>
-              <View style={styles.videoInfo}>
-                <Text numberOfLines={2} style={styles.videoTitle}>
-                  {previousVideo.title}
-                </Text>
-                <Text numberOfLines={1} style={styles.videoSubject}>
-                  {previousVideo.subject || 'Recently watched'}
-                </Text>
-              </View>
-            </GlassCard>
-          </Pressable>
-        ) : null}
-
         <View style={styles.resourceRow}>
           <Pressable
             accessibilityRole="button"
@@ -425,7 +425,7 @@ export default function HomeScreen({
               contentStyle={styles.resourceCardContent}
             >
               <View style={styles.resourceIcon}>
-                <Ionicons name="document-text-outline" size={42} color={theme.navy} />
+                <Image source={require('../../assets/pdf.png')} style={styles.resourceImageIcon} resizeMode="contain" />
               </View>
               <View style={styles.resourceFooter}>
                 <Text style={styles.resourceTitle}>PDF</Text>
@@ -747,6 +747,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(170,220,245,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  resourceImageIcon: {
+    width: 46,
+    height: 46,
   },
   resourceFooter: {
     flexDirection: 'row',

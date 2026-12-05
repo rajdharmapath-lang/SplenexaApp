@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -67,7 +68,7 @@ function VideoSubjectCard({ subject, width, onPress }) {
       >
         <View style={styles.subjectImageTile}>
           <View style={styles.subjectVideoIconTile}>
-            <Feather name="video" size={56} color={theme.navy} style={styles.subjectVideoIcon} />
+            <Image source={require('../../assets/video.png')} resizeMode="contain" style={styles.subjectVideoIcon} />
           </View>
         </View>
         <Text numberOfLines={2} style={styles.subjectName}>
@@ -325,8 +326,6 @@ const styles = StyleSheet.create({
   subjectVideoIcon: {
     width: 80,
     height: 80,
-    textAlign: 'center',
-    textAlignVertical: 'center',
   },
   subjectName: {
     marginTop: 6,

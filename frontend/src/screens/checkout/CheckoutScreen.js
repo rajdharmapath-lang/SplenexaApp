@@ -40,18 +40,6 @@ export default function CheckoutScreen({
       .then((loadedPlans) => {
         if (!active) return;
         setPlans(loadedPlans);
-        const firstPlan = loadedPlans[0];
-        const firstPrice = firstPlan?.pricingOptions?.[0];
-        if (!initialSelection && firstPlan && firstPrice) {
-          setSelectedPrice({
-            feePlanId: firstPlan.id,
-            planName: firstPlan.name,
-            paymentMode: firstPlan.paymentMode,
-            durationMonths: firstPrice.months,
-            actualPrice: firstPrice.actualPrice,
-            offerPrice: firstPrice.offerPrice,
-          });
-        }
       })
       .catch((loadError) => {
         console.error('Unable to load fee plans for checkout.', loadError);
@@ -130,7 +118,10 @@ export default function CheckoutScreen({
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 28 },
+          {
+            paddingTop: insets.top + 18,
+            paddingBottom: insets.bottom + (selectedPrice ? 120 : 28),
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -239,23 +230,27 @@ export default function CheckoutScreen({
           <Text accessibilityRole="alert" style={styles.successText}>{purchaseMessage}</Text>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !selectedPrice || paying || !paymentModeSupported }}
-          disabled={!selectedPrice || paying || !paymentModeSupported}
-          onPress={payForSelectedPlan}
-          style={({ pressed }) => [
-            styles.payButton,
-            (!selectedPrice || paying || !paymentModeSupported) && styles.payButtonDisabled,
-            pressed && styles.payButtonPressed,
-          ]}
-        >
-          <Text style={styles.payButtonText}>{paying ? 'Processing…' : 'Pay Now'}</Text>
-          {paying
-            ? <ActivityIndicator color="#FFFFFF" />
-            : <Feather name="arrow-right" size={23} color="#FFFFFF" />}
-        </Pressable>
       </ScrollView>
+      {selectedPrice && !loading ? (
+        <View style={[styles.payFooter, { paddingBottom: insets.bottom + 12 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: paying || !paymentModeSupported }}
+            disabled={paying || !paymentModeSupported}
+            onPress={payForSelectedPlan}
+            style={({ pressed }) => [
+              styles.payButton,
+              (paying || !paymentModeSupported) && styles.payButtonDisabled,
+              pressed && styles.payButtonPressed,
+            ]}
+          >
+            <Text style={styles.payButtonText}>{paying ? 'Processing…' : 'Pay Now'}</Text>
+            {paying
+              ? <ActivityIndicator color="#FFFFFF" />
+              : <Feather name="arrow-right" size={23} color="#FFFFFF" />}
+          </Pressable>
+        </View>
+      ) : null}
     </AppBackground>
   );
 }
@@ -460,6 +455,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontFamily: typography.fontFamily.semiBold,
+  },
+  payFooter: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 2,
+    paddingTop: 12,
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,157,197,0.2)',
+    backgroundColor: 'rgba(216,248,255,0.96)',
   },
   payButton: {
     minHeight: 62,
