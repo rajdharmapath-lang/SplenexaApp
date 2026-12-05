@@ -5,7 +5,6 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import SplashScreen from './src/screens/auth/SplashScreen';
 import AppBackground from './src/components/AppBackground';
 import NoInternetScreen from './src/screens/NoInternetScreen';
 
@@ -46,7 +45,7 @@ async function isBackendUnavailable() {
 
 export default function App() {
   const [isOffline, setIsOffline] = useState(false);
-  const [fontsLoaded, fontError] = useFonts({
+  const [, fontError] = useFonts({
     'Inter-Regular': require('./src/assets/fonts/Inter-Regular.ttf'),
     'Inter-Medium': require('./src/assets/fonts/Inter-Medium.ttf'),
     'Inter-SemiBold': require('./src/assets/fonts/Inter-SemiBold.ttf'),
@@ -112,11 +111,9 @@ export default function App() {
     <SafeAreaProvider>
       <View style={styles.root}>
         <AppBackground>
-          {fontsLoaded ? (
-            <AuthProvider>
-              <AppNavigator />
-            </AuthProvider>
-          ) : <SplashScreen />}
+          <AuthProvider>
+            <AppNavigator />
+          </AuthProvider>
         </AppBackground>
         {isOffline ? <NoInternetScreen onRetry={retryNetworkCheck} /> : null}
       </View>

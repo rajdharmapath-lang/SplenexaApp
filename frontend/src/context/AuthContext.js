@@ -9,6 +9,8 @@ import {
 
 export const AuthContext = createContext(null);
 
+const SESSION_RESTORE_TIMEOUT_MS = 18000;
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [sessionRestored, setSessionRestored] = useState(false);
@@ -23,8 +25,17 @@ export function AuthProvider({ children }) {
 
     async function restoreSession() {
       const startedAt = Date.now();
+      let timeoutId;
       try {
-        const existingSession = await getExistingSession();
+        const existingSession = await Promise.race([
+          getExistingSession(),
+          new Promise((_, reject) => {
+            timeoutId = setTimeout(
+              () => reject(new Error('Session restore timed out. Please sign in again.')),
+              SESSION_RESTORE_TIMEOUT_MS,
+            );
+          }),
+        ]);
         if (!isMounted) {
           return;
         }
@@ -36,9 +47,11 @@ export function AuthProvider({ children }) {
         }
       } catch (error) {
         if (isMounted) {
+          console.error('Unable to restore the previous session.', error);
           setAuthError(error);
         }
       } finally {
+        clearTimeout(timeoutId);
         const remainingSplashTime = minimumSplashDuration - (Date.now() - startedAt);
         if (remainingSplashTime > 0) {
           await new Promise((resolve) => setTimeout(resolve, remainingSplashTime));
