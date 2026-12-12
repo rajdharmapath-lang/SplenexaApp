@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StatusBar,
@@ -14,14 +15,18 @@ import typography from '../../theme/typography';
 import GlassCard, { glassCardEffects } from '../../components/GlassCard';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
-import { fetchQuestionBank } from '../../services/questionBankService';
+import { fetchQuestionBank, fetchQuestionBankProducts } from '../../services/questionBankService';
 
 const NAVY = '#0B0B5C';
 const BLUE_TEXT = '#4A5F94';
+const MCQ_PRODUCTS_CACHE_MAX_AGE_MS = 60 * 1000;
 
 export default function TestSeriesScreen({
   activeTab = 'testSeries',
   view = 'mcq',
+  productCache,
+  productCacheVersion = 0,
+  onProductsLoaded,
   onBack,
   onNavigate,
   onNotificationPress,
@@ -30,9 +35,16 @@ export default function TestSeriesScreen({
 }) {
   const insets = useSafeAreaInsets();
   const isMcqHome = view === 'mcq';
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  const cachedProductCatalog = isMcqHome &&
+    productCache?.version === productCacheVersion &&
+    Array.isArray(productCache.products)
+    ? productCache
+    : null;
+  const [catalogLoading, setCatalogLoading] = useState(!cachedProductCatalog);
   const [questionBankTests, setQuestionBankTests] = useState([]);
-  const [questionBankProducts, setQuestionBankProducts] = useState([]);
+  const [questionBankProducts, setQuestionBankProducts] = useState(
+    cachedProductCatalog?.products || [],
+  );
   const [questionBankSubjects, setQuestionBankSubjects] = useState([]);
   const [questionBankQuestions, setQuestionBankQuestions] = useState([]);
   const [questionBankError, setQuestionBankError] = useState(null);
@@ -41,19 +53,39 @@ export default function TestSeriesScreen({
 
   useEffect(() => {
     let active = true;
-    setCatalogLoading(true);
+    const cacheAge = cachedProductCatalog
+      ? Date.now() - cachedProductCatalog.loadedAt
+      : Infinity;
+    if (isMcqHome && cacheAge < MCQ_PRODUCTS_CACHE_MAX_AGE_MS) {
+      setCatalogLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setCatalogLoading(!cachedProductCatalog);
     setQuestionBankError(null);
-    fetchQuestionBank()
+    const loadCatalog = isMcqHome
+      ? fetchQuestionBankProducts().then((products) => ({ products }))
+      : fetchQuestionBank();
+    loadCatalog
       .then((catalog) => {
         if (active) {
-          setQuestionBankTests(catalog.tests);
+          setQuestionBankTests(catalog.tests || []);
           setQuestionBankProducts(catalog.products);
-          setQuestionBankSubjects(catalog.subjects);
-          setQuestionBankQuestions(catalog.questions);
+          setQuestionBankSubjects(catalog.subjects || []);
+          setQuestionBankQuestions(catalog.questions || []);
+          if (isMcqHome) {
+            onProductsLoaded?.({
+              version: productCacheVersion,
+              loadedAt: Date.now(),
+              products: catalog.products,
+            });
+          }
         }
       })
       .catch(() => {
-        if (active) setQuestionBankError(true);
+        if (active && !cachedProductCatalog) setQuestionBankError(true);
       })
       .finally(() => {
         if (active) setCatalogLoading(false);
@@ -61,7 +93,13 @@ export default function TestSeriesScreen({
     return () => {
       active = false;
     };
-  }, [catalogReloadKey]);
+  }, [
+    catalogReloadKey,
+    isMcqHome,
+    onProductsLoaded,
+    productCache,
+    productCacheVersion,
+  ]);
 
   useEffect(() => {
     const intervalId = setInterval(() => setAvailabilityTime(Date.now()), 15000);
@@ -122,7 +160,14 @@ export default function TestSeriesScreen({
           {onBack ? <View style={styles.backButtonSpacer} /> : null}
         </View>
 
-        {catalogLoading ? null : questionBankError ? (
+        {catalogLoading ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color="#4C6FE8" />
+            <Text style={styles.emptyStateMessage}>
+              {isMcqHome ? 'Loading MCQ products…' : 'Loading tests…'}
+            </Text>
+          </View>
+        ) : questionBankError ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyStateTitle}>
               {isMcqHome ? 'MCQ products are temporarily unavailable' : 'Tests are temporarily unavailable'}
@@ -139,10 +184,6 @@ export default function TestSeriesScreen({
         ) : isMcqHome && questionBankProducts.length ? (
           questionBankProducts.map((product) => {
             const isPaid = String(product.accessType || '').toLowerCase() === 'paid';
-            const questionCount = questionBankQuestions.filter((question) =>
-              String(question.productId) === String(product.id) &&
-              String(question.status || 'Active').toLowerCase() === 'active',
-            ).length;
             return (
               <Pressable
                 key={product.id}
@@ -166,7 +207,7 @@ export default function TestSeriesScreen({
                       <Text style={styles.cardTitle} numberOfLines={1}>{product.name}</Text>
                       <Text style={styles.cardSub}>
                         {product.hasAccess
-                          ? product.description || `${questionCount} active questions`
+                          ? product.description || 'Tap to browse subjects and questions'
                           : 'Plan required · Tap to view plans'}
                       </Text>
                     </View>

@@ -17,6 +17,7 @@ import typography from '../../theme/typography';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
 import BottomNav from '../../components/BottomNav';
 import AppBackground from '../../components/AppBackground';
+import StepBallAnimation from '../../components/StepBallAnimation';
 import Text from '../../components/AppText';
 
 function SectionTitle({ type, title, streakCompleted = false }) {
@@ -247,12 +248,12 @@ export default function HomeScreen({
   onOpenPreviousVideo,
   onOpenPdf,
   onOpenImageBank,
-  onOpenPlans,
   onNavigate,
   onNotificationPress,
 }) {
   const insets = useSafeAreaInsets();
   const displayName = userName.trim() || 'Aswin';
+  const questionPreview = String(todayQuestion || '').replace(/\s+/g, ' ').trim();
   const previousVideoThumbnail = previousVideo?.thumbnailUrl
     ? { uri: previousVideo.thumbnailUrl }
     : previousVideo?.thumbnail || null;
@@ -274,30 +275,21 @@ export default function HomeScreen({
       >
         <View style={styles.greeting}>
           <Text style={styles.greetingTitle}>Hi, {displayName}</Text>
-          <Text style={styles.greetingSubtitle}>Let’s continue your FMGE learning.</Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Choose a fee plan"
-          onPress={onOpenPlans}
-          style={({ pressed }) => [styles.planPressable, pressed && styles.cardPressed]}
-        >
-          <GlassCard {...glassCardEffects} contentStyle={styles.planCardContent}>
-            <View style={styles.planCopy}>
-              <Text style={styles.planTitle}>Choose Your Plan</Text>
-              <Text style={styles.planSubtitle}>Explore durations and offer prices</Text>
-            </View>
-            <LinearGradient
-              colors={theme.accent}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.planArrow}
-            >
-              <Feather name="arrow-right" size={22} color="#FFFFFF" />
-            </LinearGradient>
-          </GlassCard>
-        </Pressable>
+        <View style={styles.quoteBanner}>
+          <View style={styles.quoteCopy}>
+            <Text numberOfLines={1} style={styles.quoteTitle}>
+              Think like doctor
+            </Text>
+            <Text numberOfLines={1} style={styles.quoteAccent}>
+              Solve like clinician
+            </Text>
+          </View>
+          <View style={styles.quoteAnimationWrap}>
+            <StepBallAnimation />
+          </View>
+        </View>
 
         {previousVideo ? (
           <Pressable
@@ -351,7 +343,13 @@ export default function HomeScreen({
         >
           <GlassCard {...glassCardEffects} contentStyle={styles.questionCardContent}>
             <SectionTitle type="question" title="Today's Question" />
-            <Text style={styles.questionText}>{todayQuestion}</Text>
+            <Text
+              numberOfLines={2}
+              ellipsizeMode="tail"
+              style={styles.questionText}
+            >
+              {questionPreview}
+            </Text>
             <View style={styles.questionFooter}>
               <Text style={styles.questionSubject}>{todayQuestionSubject}</Text>
               {todayQuestionAvailable ? (
@@ -487,43 +485,37 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.bold,
     lineHeight: 41,
   },
-  greetingSubtitle: {
-    color: theme.muted,
-    fontSize: 18,
-    lineHeight: 24,
-    fontFamily: typography.fontFamily.regular,
-  },
-  planPressable: {
+  quoteBanner: {
     marginTop: 16,
-  },
-  planCardContent: {
-    minHeight: 76,
+    minHeight: 120,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
   },
-  planCopy: {
+  quoteCopy: {
     flex: 1,
+    minWidth: 0,
   },
-  planTitle: {
+  quoteAnimationWrap: {
+    width: 124,
+    height: 112,
+    flexShrink: 0,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    marginRight: -12,
+  },
+  quoteTitle: {
     color: theme.navy,
-    fontSize: 17,
+    fontSize: 24,
+    lineHeight: 30,
     fontFamily: typography.fontFamily.bold,
   },
-  planSubtitle: {
-    marginTop: 3,
-    color: theme.muted,
-    fontSize: 12,
-    fontFamily: typography.fontFamily.medium,
-  },
-  planArrow: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 21,
+  quoteAccent: {
+    color: '#168BF4',
+    fontSize: 24,
+    lineHeight: 30,
+    fontFamily: typography.fontFamily.bold,
   },
   streakCard: {
     marginTop: 20,
@@ -648,6 +640,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   questionText: {
+    width: '100%',
     color: theme.navy,
     fontSize: 16,
     lineHeight: 23,

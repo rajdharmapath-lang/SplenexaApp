@@ -49,7 +49,10 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 54 },
+          {
+            paddingTop: Math.max(insets.top + 52, 80),
+            paddingBottom: insets.bottom + 54,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={Keyboard.dismiss}
@@ -61,11 +64,6 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
           accessibilityLabel="Splenexa"
         />
 
-        <Text style={styles.welcome}>Welcome to Splenexa</Text>
-        <Text style={styles.intro}>
-          Enter your phone number to start{'\n'}your learning journey.
-        </Text>
-
         <GlassCard
           {...glassCardEffects}
           radius={32}
@@ -73,6 +71,9 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
           contentStyle={styles.cardContent}
         >
             <Text style={styles.cardTitle}>Login</Text>
+            <Text style={styles.verification}>
+              We’ll send your OTP via WhatsApp.
+            </Text>
             <Text style={styles.label}>Phone number</Text>
 
             <GlassCard
@@ -133,7 +134,6 @@ export default function LoginScreen({ initialPhoneNumber = '', onGetOtp }) {
               </View>
             </Pressable>
 
-            <Text style={styles.verification}>We’ll send you a verification code.</Text>
         </GlassCard>
       </ScrollView>
     </AppBackground>
@@ -147,26 +147,11 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     paddingHorizontal: 22,
   },
   logo: {
-    marginBottom: 18,
-  },
-  welcome: {
-    color: '#100568',
-    fontSize: 28,
-    fontFamily: typography.fontFamily.bold,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  intro: {
-    color: '#4F7DAA',
-    fontSize: 16,
-    fontFamily: typography.fontFamily.regular,
-    lineHeight: 24,
-    textAlign: 'center',
-    marginBottom: 22,
+    marginBottom: 46,
   },
   card: {
     width: '100%',
@@ -255,9 +240,8 @@ const styles = StyleSheet.create({
   gloss: { position: 'absolute', top: 0, left: 0, right: 0, height: '55%' },
   verification: {
     color: '#5778A4',
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: typography.fontFamily.regular,
-    textAlign: 'center',
-    marginTop: 14,
+    marginBottom: 14,
   },
 });

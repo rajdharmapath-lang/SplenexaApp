@@ -34,6 +34,7 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
   const [state, setState] = useState('');
   const [batchYear, setBatchYear] = useState(() => String(new Date().getFullYear()));
   const [openDropdown, setOpenDropdown] = useState(null);
@@ -44,7 +45,19 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
     openDropdown === 'state' ? INDIAN_STATES_AND_UTS : batchYears;
   const selectedValue = openDropdown === 'state' ? state : batchYear;
   const selectedIndex = Math.max(0, selectedOptions.indexOf(selectedValue));
-  const canContinue = name.trim().length > 0 && state.length > 0;
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailIsValid = normalizedEmail.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
+  const emailError = emailTouched
+    ? !normalizedEmail
+      ? 'Email is required.'
+      : !emailIsValid
+        ? 'Enter a valid email address.'
+        : ''
+    : '';
+  const canContinue = name.trim().length > 0 &&
+    emailIsValid &&
+    state.length > 0;
 
   function selectOption(option) {
     if (openDropdown === 'state') {
@@ -56,15 +69,20 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
   }
 
   async function handleComplete() {
-    if (!canContinue || isSaving) {
+    if (isSaving) {
       return;
     }
+    if (!normalizedEmail || !emailIsValid) {
+      setEmailTouched(true);
+      return;
+    }
+    if (!canContinue) return;
     Keyboard.dismiss();
     setIsSaving(true);
     try {
       await onComplete?.({
         name: name.trim(),
-        email: email.trim() || undefined,
+        email: normalizedEmail,
         state,
         batchYear,
       });
@@ -108,15 +126,16 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
             />
           </GlassField>
 
-          <Text style={styles.label}>Email (optional)</Text>
+          <Text style={styles.label}>Email *</Text>
           <GlassField style={styles.fieldGap}>
             <TextInput
-              accessibilityLabel="Email (optional)"
+              accessibilityLabel="Email, required"
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
               maxLength={254}
               onChangeText={setEmail}
+              onBlur={() => setEmailTouched(true)}
               returnKeyType="done"
               selectionColor="#009DC5"
               style={styles.input}
@@ -124,6 +143,11 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
               value={email}
             />
           </GlassField>
+          {emailError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.emailError}>
+              {emailError}
+            </Text>
+          ) : null}
 
           <Text style={styles.label}>State</Text>
           <Pressable
@@ -189,9 +213,10 @@ export default function ProfileSetupScreen({ onBack, onComplete }) {
         accessibilityRole="button"
         accessibilityLabel="Go back"
         onPress={onBack}
-        style={[styles.backButton, { top: Math.max(insets.top + 68, 92) }]}
+        hitSlop={10}
+        style={[styles.backButton, { top: Math.max(insets.top + 8, 8) }]}
       >
-        <Feather name="arrow-left" size={34} color="#100568" />
+        <Feather name="arrow-left" size={26} color="#100568" />
       </Pressable>
 
       <Modal
@@ -278,11 +303,13 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: 'absolute',
-    left: 20,
+    left: 14,
     width: 44,
     height: 44,
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.65)',
   },
   card: { width: '100%' },
   cardContent: { padding: 24 },
@@ -297,6 +324,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: typography.fontFamily.medium,
     marginBottom: 8,
+  },
+  emailError: {
+    marginTop: -12,
+    marginBottom: 8,
+    color: '#C0445A',
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: typography.fontFamily.medium,
   },
   fieldGap: { marginBottom: 16 },
   fieldContent: {

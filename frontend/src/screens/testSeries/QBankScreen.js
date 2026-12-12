@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -18,7 +19,10 @@ import GlassCard, { glassCardEffects } from '../../components/GlassCard';
 import AppBackground from '../../components/AppBackground';
 import QuestionScreen from './QuestionScreen';
 import GrandTestResultScreen from './GrandTestResultScreen';
-import { fetchQuestionBank } from '../../services/questionBankService';
+import {
+  fetchQuestionBankMetadata,
+  fetchQuestionBankQuestions,
+} from '../../services/questionBankService';
 import { getSubjectKey, SUBJECT_CARDS } from '../../data/subjectCards';
 
 const SUBJECT_IMAGES = new Map(SUBJECT_CARDS.map(({ key, image }) => [key, image]));
@@ -64,6 +68,10 @@ function normalizeAssessmentLabel(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function normalizeImageSource(image) {
+  return typeof image === 'string' ? { uri: image } : image;
+}
+
 export function toQuestion(question) {
   const questionHtml = question.questionHtml || '';
   const text = stripHtml(questionHtml) || stripHtml(question.text);
@@ -84,12 +92,17 @@ export function toQuestion(question) {
     subjectName: question.subject,
     text,
     questionHtml,
+    image: normalizeImageSource(question.image),
+    imageAspectRatio: question.imageAspectRatio,
     options,
     answer,
     difficulty: question.difficulty || null,
     tags: Array.isArray(question.tags) ? question.tags.map(String) : [],
-    explanation: stripHtml(explanationHtml),
+    explanation: stripHtml(explanationHtml) || stripHtml(question.explanation),
     explanationHtml,
+    explanationImage: normalizeImageSource(question.explanationImage),
+    explanationImageAspectRatio: question.explanationImageAspectRatio,
+    explanationTable: question.explanationTable,
   };
 }
 
@@ -235,9 +248,16 @@ function SelectionCard({
   );
 }
 
-function EmptyState({ title, message, action, onAction }) {
+function EmptyState({ title, message, action, onAction, loading = false }) {
   return (
     <View style={styles.emptyState}>
+      {loading ? (
+        <ActivityIndicator
+          accessibilityLabel="Loading Question Bank"
+          size="large"
+          color="#4C6FE8"
+        />
+      ) : null}
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyMessage}>{message}</Text>
       {action ? (
@@ -265,6 +285,7 @@ export default function QBankScreen({
   const [catalog, setCatalog] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [questionsLoading, setQuestionsLoading] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState(
     initialProductId ? String(initialProductId) : null,
   );
@@ -277,7 +298,7 @@ export default function QBankScreen({
     setLoading(true);
     setLoadError(null);
     try {
-      const nextCatalog = await fetchQuestionBank();
+      const nextCatalog = await fetchQuestionBankMetadata();
       setCatalog(nextCatalog);
       if (initialProductId) {
         const product = nextCatalog.products.find(
@@ -312,15 +333,6 @@ export default function QBankScreen({
     ? selectedSubject.topics
     : [];
   const hasTopicList = Boolean(selectedProduct?.supportsTopics && subjectTopics.length);
-
-  function questionCount(subject, topic) {
-    return catalog.questions.filter((question) =>
-      String(question.productId) === String(selectedProduct.id) &&
-      question.subject === subject.name &&
-      (topic === null ? true : (question.topic || '') === topic) &&
-      String(question.status || 'Active').toLowerCase() === 'active',
-    ).length;
-  }
 
   function productTopicCount(product) {
     return catalog.subjects
@@ -363,20 +375,13 @@ export default function QBankScreen({
         normalizeAssessmentLabel(test.topic) === topicLabel,
       )
       .map((test) => {
-        const matchingQuestions = catalog.questions.filter((question) =>
-          String(question.productId) === String(selectedProduct.id) &&
-          question.subject === subject.name &&
-          (test.topic ? (question.topic || '') === test.topic : !(question.topic || '')) &&
-          String(question.status || 'Active').toLowerCase() === 'active',
-        );
-        const testQuestions = test.questionSelectionEnabled
-          ? matchingQuestions.filter((question) =>
-            (test.questionIds || []).some((id) => String(id) === String(question.id)),
-          )
-          : matchingQuestions;
-        const totalQuestions = Number.isFinite(Number(test.totalQuestions))
+        const totalQuestions = test.totalQuestions !== undefined &&
+          test.totalQuestions !== null &&
+          Number.isFinite(Number(test.totalQuestions))
           ? Number(test.totalQuestions)
-          : testQuestions.length;
+          : test.questionSelectionEnabled
+            ? (test.questionIds || []).length
+            : 0;
         const totalMarks = Number.isFinite(Number(test.totalMarks))
           ? Number(test.totalMarks)
           : totalQuestions * (test.marksEnabled
@@ -402,7 +407,7 @@ export default function QBankScreen({
       });
   }
 
-  function openQuestionGroup(subject, topic) {
+  async function openQuestionGroup(subject, topic) {
     try {
       const testDetails = getTestDetails(subject, topic);
       const scheduledTests = testDetails.filter((test) => test.isScheduled);
@@ -415,13 +420,15 @@ export default function QBankScreen({
         return;
       }
       const configuredTest = testDetails.length === 1 ? testDetails[0] : null;
-      const matchingQuestions = catalog.questions
-        .filter((question) =>
-          String(question.productId) === String(selectedProduct.id) &&
-          question.subject === subject.name &&
-          (topic === null ? true : (question.topic || '') === topic) &&
-          String(question.status || 'Active').toLowerCase() === 'active',
-        );
+      setLoadError(null);
+      setSelectedTopic(topic);
+      setQuestionsLoading(true);
+      const matchingQuestions = await fetchQuestionBankQuestions({
+        productId: String(selectedProduct.id),
+        subjectId: String(subject.id),
+        subjectName: subject.name,
+        topic,
+      });
       const selectedQuestions = configuredTest?.questionSelectionEnabled
         ? matchingQuestions.filter((question) =>
           configuredTest.questionIds.some((id) => String(id) === String(question.id)),
@@ -432,8 +439,6 @@ export default function QBankScreen({
         setLoadError(new Error('No active questions are available in this topic yet.'));
         return;
       }
-      setLoadError(null);
-      setSelectedTopic(topic);
       setResultData(null);
       setActiveGroup({
         title: [selectedProduct.name, subject.name, topic].filter(Boolean).join(' · '),
@@ -445,6 +450,8 @@ export default function QBankScreen({
       });
     } catch {
       setLoadError(new Error('Questions are temporarily unavailable.'));
+    } finally {
+      setQuestionsLoading(false);
     }
   }
 
@@ -545,7 +552,17 @@ export default function QBankScreen({
         </View>
 
         {loading ? (
-          <EmptyState title="Loading Question Bank" message="Connecting to the shared catalog…" />
+          <EmptyState
+            title="Loading Question Bank"
+            message="Fetching available products and subjects…"
+            loading
+          />
+        ) : questionsLoading ? (
+          <EmptyState
+            title="Loading questions"
+            message="Fetching questions for this subject…"
+            loading
+          />
         ) : loadError && !catalog ? (
           <EmptyState
             title="Question Bank is temporarily unavailable"
@@ -588,8 +605,8 @@ export default function QBankScreen({
                   key={subject.id}
                   title={subject.name}
                   icon={SUBJECT_IMAGES.get(getSubjectKey(subject.name)) || null}
-                  count={hasTopics ? subject.topics.length : questionCount(subject, null)}
-                  countLabel={hasTopics ? 'topics' : 'questions'}
+                  count={hasTopics ? subject.topics.length : undefined}
+                  countLabel={hasTopics ? 'topics' : undefined}
                   testDetails={hasTopics ? undefined : getTestDetails(subject)}
                   onPress={() => {
                     if (hasTopics) {
@@ -606,8 +623,6 @@ export default function QBankScreen({
               <SelectionCard
                 key={topic}
                 title={topic}
-                count={questionCount(selectedSubject, topic)}
-                countLabel="questions"
                 testDetails={getTestDetails(selectedSubject, topic)}
                 onPress={() => {
                   if (!openScheduledTest(selectedSubject, topic)) {
@@ -619,8 +634,6 @@ export default function QBankScreen({
               <SelectionCard
                 title={`Practice ${selectedSubject.name}`}
                 subtitle="Start practicing questions for this subject."
-                count={questionCount(selectedSubject, null)}
-                countLabel="questions"
                 onPress={() => openQuestionGroup(selectedSubject, null)}
               />
             )}

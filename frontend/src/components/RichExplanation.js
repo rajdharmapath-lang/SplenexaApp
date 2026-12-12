@@ -1,5 +1,5 @@
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import Text from './AppText';
 import typography from '../theme/typography';
 
@@ -118,7 +118,7 @@ function parseHtml(html) {
     if (!opening) {
       stack[stack.length - 1].children.push({
         type: 'text',
-        value: decodeEntities(token),
+        value: decodeEntities(token).replace(/\s+/g, ' '),
       });
       return;
     }
@@ -355,6 +355,14 @@ function renderFlowChildren(nodes, key) {
   ]);
 }
 
+function containsBlockContent(node) {
+  if (node.type === 'text') return false;
+  return BLOCK_TAGS.has(node.tag) ||
+    node.tag === 'table' ||
+    node.tag === 'img' ||
+    node.children.some(containsBlockContent);
+}
+
 function ExplanationTable({ table }) {
   if (!table.headers.length) return null;
   const columnCount = Math.max(
@@ -446,10 +454,7 @@ function renderBlock(node, key, textStyle, availableWidth) {
     );
   }
 
-  const containsBlock = node.children.some(
-    (child) => child.type !== 'text' && (BLOCK_TAGS.has(child.tag) || child.tag === 'table' || child.tag === 'img'),
-  );
-  if (containsBlock) {
+  if (node.children.some(containsBlockContent)) {
     return (
       <View key={key} style={styles.block}>
         {node.children.map((child, index) => renderBlock(child, `${key}-${index}`, textStyle, availableWidth))}
@@ -463,8 +468,8 @@ function renderBlock(node, key, textStyle, availableWidth) {
   );
 }
 
-export default function RichExplanation({ html, fallback, textStyle, inlineBlocks = false }) {
-  const nodes = parseHtml(html);
+function RichExplanation({ html, fallback, textStyle, inlineBlocks = false }) {
+  const nodes = useMemo(() => parseHtml(html), [html]);
   const [contentWidth, setContentWidth] = useState(0);
   if (!nodes.length) {
     return fallback ? <Text style={[styles.paragraph, textStyle]}>{fallback}</Text> : null;
@@ -484,8 +489,11 @@ export default function RichExplanation({ html, fallback, textStyle, inlineBlock
   );
 }
 
+export default memo(RichExplanation);
+
 const styles = StyleSheet.create({
   content: {
+    width: '100%',
     gap: 5,
   },
   block: {

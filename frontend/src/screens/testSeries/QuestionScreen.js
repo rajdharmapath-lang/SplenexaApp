@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Image,
@@ -190,12 +190,15 @@ export default function QuestionScreen({
   const progress = questions.length ? (questionIndex + 1) / questions.length : 0;
   const isLastQuestion = questionIndex === questions.length - 1;
   const selectedOption = answers[questionIndex] ?? null;
+  const attemptedCount = useMemo(
+    () => answers.reduce((count, answer) => count + (answer !== null ? 1 : 0), 0),
+    [answers],
+  );
+  const unansweredCount = questions.length - attemptedCount;
   const submitted = Boolean(question) && selectedOption !== null &&
     (onFinish
       ? revealAnswersImmediately
-      : reviewEnabled || answers.every((answer) => answer !== null));
-  const attemptedCount = answers.filter((answer) => answer !== null).length;
-  const unansweredCount = questions.length - attemptedCount;
+      : reviewEnabled || attemptedCount === questions.length);
   const attemptProgress = questions.length ? attemptedCount / questions.length : 0;
   const attemptCellSize = Math.max(
     30,
@@ -685,11 +688,12 @@ export default function QuestionScreen({
             >
               <View style={styles.explanationHeadingRow}>
                 <Text style={styles.explanationCheck}>✓</Text>
-                <Text style={styles.explanationHeading}>Explanation</Text>
+                <Text style={styles.explanationHeading}>Justification</Text>
               </View>
               <RichExplanation
                 html={question.explanationHtml}
                 fallback={question.explanation}
+                textStyle={styles.justificationText}
               />
               {question.explanationImage ? (
                 <GlassCard
@@ -1182,10 +1186,16 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   assessmentQuestionText: {
+    width: '100%',
     color: '#424242',
     fontSize: 20,
     lineHeight: 27,
     fontFamily: typography.fontFamily.bold,
+    textAlign: 'left',
+  },
+  justificationText: {
+    width: '100%',
+    textAlign: 'left',
   },
   assessmentImageFrame: {
     width: '100%',

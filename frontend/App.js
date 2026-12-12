@@ -19,7 +19,7 @@ try {
 }
 
 function isNetworkUnavailable(state) {
-  return state.isConnected === false || state.isInternetReachable === false;
+  return state?.isConnected === false || state?.isInternetReachable === false;
 }
 
 async function isBackendUnavailable() {
@@ -52,56 +52,61 @@ export default function App() {
     'Inter-Bold': require('./src/assets/fonts/Inter-Bold.ttf'),
   });
 
+  const checkConnectivity = useCallback(async (networkState) => {
+    const state = networkState || (Network ? await Network.getNetworkStateAsync() : null);
+    return isNetworkUnavailable(state) || await isBackendUnavailable();
+  }, []);
+
   const retryNetworkCheck = useCallback(async () => {
-    const offline = Network
-      ? isNetworkUnavailable(await Network.getNetworkStateAsync())
-      : await isBackendUnavailable();
+    const offline = await checkConnectivity();
     setIsOffline(offline);
     return offline;
-  }, []);
+  }, [checkConnectivity]);
 
   useEffect(() => {
     let active = true;
-    const handleNetworkChange = (state) => {
-      if (active) setIsOffline(isNetworkUnavailable(state));
+    let checkVersion = 0;
+    const check = async (state) => {
+      const currentVersion = ++checkVersion;
+      try {
+        const offline = isNetworkUnavailable(state) ||
+          await checkConnectivity(state);
+        if (active && currentVersion === checkVersion) setIsOffline(offline);
+      } catch (error) {
+        console.error('Unable to check internet connectivity.', error);
+      }
     };
-    let subscription = null;
-    let interval = null;
+    const handleNetworkChange = (state) => {
+      if (isNetworkUnavailable(state)) {
+        checkVersion += 1;
+        if (active) setIsOffline(true);
+      } else {
+        check(state);
+      }
+    };
+    let networkSubscription = null;
 
     if (Network) {
       try {
-        subscription = Network.addNetworkStateListener(handleNetworkChange);
+        networkSubscription = Network.addNetworkStateListener(handleNetworkChange);
       } catch (error) {
         console.error('Unable to monitor internet connectivity.', error);
       }
-      Network.getNetworkStateAsync()
-        .then(handleNetworkChange)
-        .catch((error) => {
-          console.error('Unable to check internet connectivity.', error);
-        });
-    } else {
-      const checkBackend = () => {
-        isBackendUnavailable()
-          .then((offline) => {
-            if (active) setIsOffline(offline);
-          })
-          .catch((error) => {
-            console.error('Unable to check backend connectivity.', error);
-          });
-      };
-      checkBackend();
-      interval = setInterval(checkBackend, CONNECTIVITY_CHECK_INTERVAL_MS);
-      subscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') checkBackend();
-      });
     }
+    check();
+    const interval = setInterval(() => check(), CONNECTIVITY_CHECK_INTERVAL_MS);
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
 
     return () => {
       active = false;
-      subscription?.remove();
-      if (interval) clearInterval(interval);
+      checkVersion += 1;
+      networkSubscription?.remove();
+      appStateSubscription.remove();
+      clearInterval(interval);
     };
-  }, []);
+  }, [checkConnectivity]);
 
   if (fontError) {
     throw fontError;

@@ -21,6 +21,7 @@ export const INDIAN_STATES_AND_UTS = [
   'Mizoram',
   'Nagaland',
   'Odisha',
+  'Puducherry',
   'Punjab',
   'Rajasthan',
   'Sikkim',
@@ -37,7 +38,6 @@ export const INDIAN_STATES_AND_UTS = [
   'Jammu and Kashmir',
   'Ladakh',
   'Lakshadweep',
-  'Puducherry',
 ];
 
 export function getBatchYears(currentYear = new Date().getFullYear()) {

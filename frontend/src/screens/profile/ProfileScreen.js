@@ -113,6 +113,7 @@ export default function ProfileScreen({
   onOpenPerformance,
   onOpenAnnotatedFiles,
   onOpenBookmarks,
+  onOpenPlans,
   onSaveEmail,
   onSignOut,
 }) {
@@ -254,7 +255,7 @@ export default function ProfileScreen({
 
           <View style={styles.profileInfo}>
             <Text style={styles.name} numberOfLines={1}>{displayName}</Text>
-            <Text style={styles.role}>FMGE Learner</Text>
+            <Text style={styles.role}>Doctor</Text>
             <InfoLine
               icon={<Feather name="map-pin" size={17} color={theme.teal} />}
               label="State"
@@ -320,11 +321,40 @@ export default function ProfileScreen({
               ) : null}
             </Pressable>
           ) : (
-            <View style={styles.activePlanCard}>
-              <View style={styles.activePlanTitleRow}>
-                <MaterialCommunityIcons name="crown" size={28} color={theme.muted} />
-                <Text numberOfLines={1} style={styles.activePlanName}>No Active Plan</Text>
+            <View style={[styles.activePlanCard, styles.noActivePlanCard]}>
+              <View style={styles.noActivePlanHeader}>
+                <View style={[styles.activePlanTitleRow, styles.noActivePlanTitleRow]}>
+                  <MaterialCommunityIcons name="crown" size={24} color={theme.muted} />
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.activePlanName, styles.noActivePlanName]}
+                  >
+                    No Active Plan
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Go Prime and explore available plans"
+                  onPress={onOpenPlans}
+                  style={({ pressed }) => [
+                    styles.goPrimePressable,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <LinearGradient
+                    colors={theme.accent}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={styles.goPrimeButton}
+                  >
+                    <Text style={styles.goPrimeLabel}>Go Prime</Text>
+                    <Feather name="arrow-right" size={16} color="#FFFFFF" />
+                  </LinearGradient>
+                </Pressable>
               </View>
+              <Text style={styles.noActivePlanDescription}>
+                Explore durations and offer prices.
+              </Text>
             </View>
           )
         ) : (
@@ -542,6 +572,25 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0,157,197,0.32)',
     backgroundColor: '#D8F8FF',
   },
+  noActivePlanCard: {
+    alignItems: 'flex-start',
+  },
+  noActivePlanHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  noActivePlanTitleRow: {
+    flex: 1,
+    minWidth: 0,
+    gap: 10,
+  },
+  noActivePlanName: {
+    minWidth: 0,
+    fontSize: 17,
+    lineHeight: 22,
+  },
   activePlanTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -553,6 +602,31 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     fontFamily: typography.fontFamily.bold,
+  },
+  noActivePlanDescription: {
+    marginTop: 7,
+    marginLeft: 34,
+    color: theme.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: typography.fontFamily.medium,
+  },
+  goPrimePressable: {
+    borderRadius: 22,
+    overflow: 'hidden',
+  },
+  goPrimeButton: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+  },
+  goPrimeLabel: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: typography.fontFamily.semiBold,
   },
   activePlanValidity: {
     marginTop: 8,

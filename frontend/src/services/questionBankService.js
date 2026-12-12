@@ -26,6 +26,32 @@ function getQuestionDisplayContent(question) {
   };
 }
 
+function sortQuestionsByDisplayOrder(questions) {
+  return questions
+    .map((question, index) => {
+      const displayQuestion = getQuestionDisplayContent(question);
+      const hasDisplayOrder =
+        displayQuestion.displayOrder !== undefined &&
+        displayQuestion.displayOrder !== null &&
+        displayQuestion.displayOrder !== '' &&
+        Number.isFinite(Number(displayQuestion.displayOrder));
+      return {
+        question: displayQuestion,
+        index,
+        displayOrder: hasDisplayOrder ? Number(displayQuestion.displayOrder) : null,
+      };
+    })
+    .sort((left, right) => {
+      if (left.displayOrder !== null && right.displayOrder !== null) {
+        return left.displayOrder - right.displayOrder || left.index - right.index;
+      }
+      if (left.displayOrder !== null) return -1;
+      if (right.displayOrder !== null) return 1;
+      return left.index - right.index;
+    })
+    .map((item) => item.question);
+}
+
 async function requestQuestionBank(endpoint, resourceLabel) {
   const token = await SecureStore.getItemAsync(SESSION_KEY);
   if (!token) {
@@ -90,32 +116,79 @@ export async function fetchQuestionBank() {
   ) {
     throw new Error('Question Bank API returned an invalid catalog.');
   }
-  const questions = catalog.questions
-    .map((question, index) => {
-      const displayQuestion = getQuestionDisplayContent(question);
-      const hasDisplayOrder =
-        displayQuestion.displayOrder !== undefined &&
-        displayQuestion.displayOrder !== null &&
-        displayQuestion.displayOrder !== '' &&
-        Number.isFinite(Number(displayQuestion.displayOrder));
-      return {
-        question: displayQuestion,
-        index,
-        displayOrder: hasDisplayOrder ? Number(displayQuestion.displayOrder) : null,
-      };
-    })
-    .sort((left, right) => {
-      if (left.displayOrder !== null && right.displayOrder !== null) {
-        return left.displayOrder - right.displayOrder || left.index - right.index;
-      }
-      if (left.displayOrder !== null) return -1;
-      if (right.displayOrder !== null) return 1;
-      return left.index - right.index;
-    })
-    .map((item) => item.question);
   return {
     ...catalog,
-    questions,
+    questions: sortQuestionsByDisplayOrder(catalog.questions),
     tests: Array.isArray(catalog.tests) ? catalog.tests : [],
   };
+}
+
+export async function fetchQuestionBankProducts() {
+  const response = await requestQuestionBank(
+    '/api/question-bank?view=products',
+    'Question Bank products',
+  );
+  if (
+    !response ||
+    !Array.isArray(response.products) ||
+    response.products.some((product) =>
+      typeof product?.id !== 'string' ||
+      typeof product.name !== 'string' ||
+      typeof product.hasAccess !== 'boolean',
+    )
+  ) {
+    throw new Error('Question Bank product API returned invalid data.');
+  }
+  return response.products;
+}
+
+export async function fetchQuestionBankMetadata() {
+  const catalog = await requestQuestionBank(
+    '/api/question-bank?view=metadata',
+    'Question Bank subjects',
+  );
+  if (
+    !catalog ||
+    !Array.isArray(catalog.products) ||
+    !Array.isArray(catalog.subjects) ||
+    !Array.isArray(catalog.tests) ||
+    catalog.products.some((product) =>
+      typeof product?.id !== 'string' || typeof product.hasAccess !== 'boolean',
+    )
+  ) {
+    throw new Error('Question Bank metadata API returned invalid data.');
+  }
+  return { ...catalog, questions: [] };
+}
+
+export async function fetchQuestionBankQuestions({
+  productId,
+  subjectId,
+  subjectName,
+  topic = null,
+}) {
+  if (
+    typeof productId !== 'string' ||
+    !productId ||
+    typeof subjectId !== 'string' ||
+    !subjectId ||
+    typeof subjectName !== 'string' ||
+    !subjectName ||
+    (topic !== null && typeof topic !== 'string')
+  ) {
+    throw new Error('Select a valid product, subject, and topic.');
+  }
+  const endpoint =
+    `/api/question-bank?view=questions&productId=${encodeURIComponent(productId)}` +
+    `&subjectId=${encodeURIComponent(subjectId)}` +
+    (topic === null ? '' : `&topic=${encodeURIComponent(topic)}`);
+  const response = await requestQuestionBank(endpoint, 'the selected questions');
+  if (!response || !Array.isArray(response.questions)) {
+    throw new Error('Question Bank questions API returned invalid data.');
+  }
+  return sortQuestionsByDisplayOrder(response.questions.filter((question) =>
+    String(question.productId) === productId &&
+    question.subject === subjectName &&
+    (topic === null || String(question.topic || '') === topic),
+  ));
 }

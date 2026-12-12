@@ -196,8 +196,12 @@ function AnswerReviewCard({ item }) {
       </Text>
       {item.explanation || item.explanationHtml ? (
         <View style={styles.answerReviewExplanation}>
-          <Text style={styles.answerReviewExplanationHeading}>Explanation</Text>
-          <RichExplanation html={item.explanationHtml} fallback={item.explanation} />
+          <Text style={styles.answerReviewExplanationHeading}>Justification</Text>
+          <RichExplanation
+            html={item.explanationHtml}
+            fallback={item.explanation}
+            textStyle={styles.answerReviewJustification}
+          />
           {item.explanationImage ? (
             <Image
               source={item.explanationImage}
@@ -858,6 +862,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: theme.navy,
     marginBottom: 4,
+  },
+  answerReviewJustification: {
+    width: '100%',
+    textAlign: 'left',
   },
   answerReviewImage: {
     width: '100%',

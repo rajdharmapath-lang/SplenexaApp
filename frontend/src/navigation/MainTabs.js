@@ -134,6 +134,7 @@ export default function MainTabs({
   const [activePlanExpiry, setActivePlanExpiry] = useState(null);
   const [activePlanProducts, setActivePlanProducts] = useState([]);
   const [entitlementRevision, setEntitlementRevision] = useState(0);
+  const [mcqProductCache, setMcqProductCache] = useState(null);
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewReturnScreen, setPreviewReturnScreen] = useState('home');
   const [selectedStudyFile, setSelectedStudyFile] = useState(null);
@@ -2013,6 +2014,7 @@ export default function MainTabs({
         onOpenPerformance={() => setActiveScreen('performance')}
         onOpenAnnotatedFiles={() => openPreview('Annotated Files', 'Annotated Files', 'profile')}
         onOpenBookmarks={() => setActiveScreen('bookmarks')}
+        onOpenPlans={() => openCheckout('profile')}
         onSaveEmail={onSaveEmail}
         onSignOut={signOut}
       />
@@ -2083,6 +2085,9 @@ export default function MainTabs({
       <TestSeriesScreen
         key={entitlementRevision}
         activeTab="testSeries"
+        productCache={mcqProductCache}
+        productCacheVersion={entitlementRevision}
+        onProductsLoaded={setMcqProductCache}
         onNavigate={onNavigate}
         onNotificationPress={onNotificationPress}
         onOpenProduct={openQuestionBankProduct}
@@ -2167,7 +2172,6 @@ export default function MainTabs({
       onOpenPreviousVideo={(video) => openVideo(video, 'home')}
       onOpenPdf={() => openLibrary('pdfLibrary', 'home')}
       onOpenImageBank={() => openLibrary('imageBank', 'home')}
-      onOpenPlans={() => openCheckout('home')}
     />,
   );
 }
