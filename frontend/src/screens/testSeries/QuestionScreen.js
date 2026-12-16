@@ -23,6 +23,20 @@ import typography from '../../theme/typography';
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 const QUESTION_TIME_SECONDS = 60 * 60;
 
+function getOptionAccessibilityText(value) {
+  return String(value || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
@@ -43,11 +57,12 @@ function AnswerOption({ label, text, state, onPress, isAssessment }) {
   const isCorrect = state === 'correct';
   const isIncorrect = state === 'incorrect';
   const isSelected = state === 'selected' || state === 'selected-after-completion' || isCorrect;
+  const accessibilityText = getOptionAccessibilityText(text);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Option ${label}: ${text}`}
+      accessibilityLabel={`Option ${label}: ${accessibilityText}`}
       accessibilityState={{ selected: state !== 'default' }}
       onPress={onPress}
       style={styles.optionPressable}
@@ -71,7 +86,14 @@ function AnswerOption({ label, text, state, onPress, isAssessment }) {
           >
             <Text style={styles.assessmentOptionLetterText}>{label}</Text>
           </View>
-          <Text style={styles.assessmentOptionText}>{text}</Text>
+          <View style={styles.optionRichContent}>
+            <RichExplanation
+              html={text}
+              fallback={accessibilityText}
+              textStyle={styles.assessmentOptionText}
+              inlineBlocks
+            />
+          </View>
           {isCorrect || isIncorrect ? (
             <View style={[styles.resultIndicator, isIncorrect && styles.resultIndicatorIncorrect]}>
               <Feather name={isCorrect ? 'check' : 'x'} size={17} color="#FFFFFF" />
@@ -103,7 +125,14 @@ function AnswerOption({ label, text, state, onPress, isAssessment }) {
               {label}
             </Text>
           </View>
-          <Text style={[styles.optionText, isCorrect && styles.optionTextCorrect]}>{text}</Text>
+          <View style={styles.optionRichContent}>
+            <RichExplanation
+              html={text}
+              fallback={accessibilityText}
+              textStyle={[styles.optionText, isCorrect && styles.optionTextCorrect]}
+              inlineBlocks
+            />
+          </View>
           {isCorrect || isIncorrect ? (
             <View style={[styles.resultIndicator, isIncorrect && styles.resultIndicatorIncorrect]}>
               <Feather name={isCorrect ? 'check' : 'x'} size={17} color="#FFFFFF" />
@@ -1342,6 +1371,10 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
+  },
+  optionRichContent: {
+    flex: 1,
+    minWidth: 0,
   },
   optionCorrect: {
     backgroundColor: 'transparent',

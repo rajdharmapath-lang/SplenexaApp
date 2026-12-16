@@ -52,6 +52,20 @@ const SAMPLE_RESULT = {
   ],
 };
 
+function getPlainText(value) {
+  return String(value || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function ScoreRing({ score, total, size = 156, stroke = 13 }) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -185,15 +199,27 @@ function AnswerReviewCard({ item }) {
         </Text>
       </View>
       <Text style={styles.answerReviewQuestion}>{item.question}</Text>
-      <Text style={[
-        styles.answerReviewAnswer,
-        item.isCorrect && styles.answerReviewCorrectText,
-      ]}>
-        Your answer: {item.selectedAnswer}
-      </Text>
-      <Text style={styles.answerReviewCorrectAnswer}>
-        Correct answer: {item.correctAnswer}
-      </Text>
+      <View style={styles.answerReviewValue}>
+        <Text style={[
+          styles.answerReviewAnswer,
+          item.isCorrect && styles.answerReviewCorrectText,
+        ]}>Your answer:</Text>
+        <RichExplanation
+          html={item.selectedAnswer}
+          fallback={getPlainText(item.selectedAnswer)}
+          textStyle={[styles.answerReviewAnswer, item.isCorrect && styles.answerReviewCorrectText]}
+          inlineBlocks
+        />
+      </View>
+      <View style={styles.answerReviewValue}>
+        <Text style={styles.answerReviewCorrectAnswer}>Correct answer:</Text>
+        <RichExplanation
+          html={item.correctAnswer}
+          fallback={getPlainText(item.correctAnswer)}
+          textStyle={styles.answerReviewCorrectAnswer}
+          inlineBlocks
+        />
+      </View>
       {item.explanation || item.explanationHtml ? (
         <View style={styles.answerReviewExplanation}>
           <Text style={styles.answerReviewExplanationHeading}>Justification</Text>
@@ -838,6 +864,9 @@ const styles = StyleSheet.create({
     color: theme.navy,
     marginBottom: 10,
   },
+  answerReviewValue: {
+    marginTop: 4,
+  },
   answerReviewAnswer: {
     fontFamily: typography.fontFamily.regular,
     fontSize: 14,
@@ -849,7 +878,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     color: '#07835F',
-    marginTop: 4,
+    marginTop: 0,
   },
   answerReviewExplanation: {
     marginTop: 10,

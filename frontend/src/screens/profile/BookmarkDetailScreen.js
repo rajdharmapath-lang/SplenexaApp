@@ -15,6 +15,20 @@ import typography from '../../theme/typography';
 import AppBackground from '../../components/AppBackground';
 import RichExplanation from '../../components/RichExplanation';
 
+function getPlainText(value) {
+  return String(value || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export default function BookmarkDetailScreen({ bookmark, onBack }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -97,9 +111,14 @@ export default function BookmarkDetailScreen({ bookmark, onBack }) {
                       {String.fromCharCode(65 + index)}
                     </Text>
                   </View>
-                  <Text style={[styles.optionText, isCorrect && styles.correctOptionText]}>
-                    {option}
-                  </Text>
+                  <View style={styles.optionRichContent}>
+                    <RichExplanation
+                      html={option}
+                      fallback={getPlainText(option)}
+                      textStyle={[styles.optionText, isCorrect && styles.correctOptionText]}
+                      inlineBlocks
+                    />
+                  </View>
                   {isCorrect ? <Feather name="check-circle" size={20} color="#067B67" /> : null}
                 </GlassCard>
               );
@@ -113,11 +132,21 @@ export default function BookmarkDetailScreen({ bookmark, onBack }) {
 
         <GlassCard {...glassCardEffects} radius={24} contentStyle={styles.answerCard}>
           <Text style={styles.sectionHeading}>Correct answer</Text>
-          <Text style={styles.answerText}>
-            {correctAnswer
-              ? `${String.fromCharCode(65 + bookmark.answer)}. ${correctAnswer}`
-              : 'Correct answer unavailable'}
-          </Text>
+          {correctAnswer ? (
+            <View style={styles.answerRow}>
+              <Text style={styles.answerText}>{String.fromCharCode(65 + bookmark.answer)}.</Text>
+              <View style={styles.answerRichContent}>
+                <RichExplanation
+                  html={correctAnswer}
+                  fallback={getPlainText(correctAnswer)}
+                  textStyle={styles.answerText}
+                  inlineBlocks
+                />
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.answerText}>Correct answer unavailable</Text>
+          )}
         </GlassCard>
 
         <GlassCard {...glassCardEffects} radius={24} contentStyle={styles.explanationCard}>
@@ -257,6 +286,10 @@ const styles = StyleSheet.create({
   options: {
     gap: 9,
   },
+  optionRichContent: {
+    flex: 1,
+    minWidth: 0,
+  },
   optionCard: {
     minHeight: 60,
     flexDirection: 'row',
@@ -312,6 +345,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     fontFamily: typography.fontFamily.bold,
+  },
+  answerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  answerRichContent: {
+    flex: 1,
+    minWidth: 0,
   },
   explanationCard: {
     padding: 18,

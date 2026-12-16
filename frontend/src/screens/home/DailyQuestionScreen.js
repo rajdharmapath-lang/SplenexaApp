@@ -13,9 +13,24 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppBackground from '../../components/AppBackground';
 import GlassCard, { glassCardEffects, theme } from '../../components/GlassCard';
+import RichExplanation from '../../components/RichExplanation';
 import typography from '../../theme/typography';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
+
+function getOptionAccessibilityText(value) {
+  return String(value || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 export default function DailyQuestionScreen({ question, initialAnswer, onAnswer, onBack }) {
   const insets = useSafeAreaInsets();
@@ -116,7 +131,7 @@ export default function DailyQuestionScreen({ question, initialAnswer, onAnswer,
               <Pressable
                 key={`${question.id}-${index}`}
                 accessibilityRole="button"
-                accessibilityLabel={`Option ${OPTION_LABELS[index]}: ${option}`}
+                accessibilityLabel={`Option ${OPTION_LABELS[index]}: ${getOptionAccessibilityText(option)}`}
                 accessibilityState={{ selected: isSelected }}
                 onPress={() => selectAnswer(index)}
               >
@@ -146,15 +161,18 @@ export default function DailyQuestionScreen({ question, initialAnswer, onAnswer,
                       {OPTION_LABELS[index]}
                     </Text>
                   </View>
-                  <Text
-                    style={[
-                      styles.optionText,
-                      isCorrect && styles.correctOptionText,
-                      isIncorrect && styles.incorrectOptionText,
-                    ]}
-                  >
-                    {option}
-                  </Text>
+                  <View style={styles.optionRichContent}>
+                    <RichExplanation
+                      html={option}
+                      fallback={getOptionAccessibilityText(option)}
+                      textStyle={[
+                        styles.optionText,
+                        isCorrect && styles.correctOptionText,
+                        isIncorrect && styles.incorrectOptionText,
+                      ]}
+                      inlineBlocks
+                    />
+                  </View>
                   {isCorrect ? <Feather name="check-circle" size={20} color="#067B67" /> : null}
                   {isIncorrect ? <Feather name="x-circle" size={20} color="#C53545" /> : null}
                 </GlassCard>
@@ -180,9 +198,15 @@ export default function DailyQuestionScreen({ question, initialAnswer, onAnswer,
             {!hasCorrectAnswer ? (
               <Text style={styles.correctAnswer}>No correct answer is marked for this question.</Text>
             ) : selectedAnswer !== question.answer ? (
-              <Text style={styles.correctAnswer}>
-                Correct answer: {OPTION_LABELS[question.answer]}. {question.options[question.answer]}
-              </Text>
+              <View style={styles.correctAnswerRow}>
+                <Text style={styles.correctAnswerLabel}>Correct answer: {OPTION_LABELS[question.answer]}.</Text>
+                <RichExplanation
+                  html={question.options[question.answer]}
+                  fallback={getOptionAccessibilityText(question.options[question.answer])}
+                  textStyle={styles.correctAnswer}
+                  inlineBlocks
+                />
+              </View>
             ) : null}
             {question.explanation ? <Text style={styles.explanationText}>{question.explanation}</Text> : null}
             {question.explanationImage ? (
@@ -298,6 +322,10 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
   },
+  optionRichContent: {
+    flex: 1,
+    minWidth: 0,
+  },
   correctOptionCard: {
     borderColor: 'rgba(6,123,103,0.45)',
     backgroundColor: 'rgba(6,123,103,0.08)',
@@ -349,7 +377,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   correctAnswer: {
+    marginTop: 2,
+    color: '#067B67',
+    fontSize: 14,
+    lineHeight: 21,
+    fontFamily: typography.fontFamily.bold,
+  },
+  correctAnswerRow: {
     marginTop: 10,
+    gap: 4,
+  },
+  correctAnswerLabel: {
     color: '#067B67',
     fontSize: 14,
     lineHeight: 21,

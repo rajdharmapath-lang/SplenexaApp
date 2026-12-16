@@ -75,7 +75,9 @@ function normalizeImageSource(image) {
 export function toQuestion(question) {
   const questionHtml = question.questionHtml || '';
   const text = stripHtml(questionHtml) || stripHtml(question.text);
-  const options = Array.isArray(question.options) ? question.options.map(stripHtml) : [];
+  const options = Array.isArray(question.options)
+    ? question.options.map((option) => String(option ?? ''))
+    : [];
   const answer = question.answer === null || question.answer === undefined || question.answer === ''
     ? null
     : Number(question.answer);
